@@ -1,0 +1,42 @@
+# VM images, ISOs, appliances — never in git (kept on E:\VMlab)
+*.iso
+*.vmdk
+*.vmx
+*.ovf
+*.ova
+*.vmsn
+*.vmem
+*.nvram
+VMlab/
+E:/VMlab/
+
+# evidence/ holds each person's OWN run output — generated locally by
+# scripts/run-chain.sh, not shared in git. Keep only the folder + its note.
+/evidence/*
+!/evidence/README.md
+
+# scanner raw dumps / results are generated locally too
+/defense/scanners/results/
+
+# secrets / local
+*.key
+*.pem
+*.env
+.env
+secrets/
+*.local
+
+# OS / editor
+Thumbs.db
+Desktop.ini
+.DS_Store
+.vscode/
+.idea/
+*~
+
+# python / node tooling
+__pycache__/
+*.pyc
+node_modules/
+.venv/
+venv/

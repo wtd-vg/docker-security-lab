@@ -1,0 +1,9 @@
+# Keep LF on shell scripts and lab files so they run correctly inside the Linux
+# VM regardless of the host that committed them.
+*.sh    text eol=lf
+*.yml   text eol=lf
+*.yaml  text eol=lf
+*.json  text eol=lf
+*.py    text eol=lf
+Dockerfile text eol=lf
+*.ps1   text eol=crlf

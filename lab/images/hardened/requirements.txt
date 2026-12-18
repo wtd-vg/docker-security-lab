@@ -1,0 +1,10 @@
+# Current, patched versions (contrast with the vuln image's old pins).
+# Re-scan at build time (6A) — "current" is a moving target; digest-pin + record
+# scan evidence for the report rather than trusting these pins indefinitely.
+Flask==3.1.0
+Werkzeug==3.1.3
+Jinja2==3.1.6
+itsdangerous==2.2.0
+MarkupSafe==3.0.2
+click==8.1.7
+blinker==1.9.0

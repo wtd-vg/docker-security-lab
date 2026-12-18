@@ -1,0 +1,8 @@
+# Pinned to OLD, CVE-bearing versions on purpose (feeds the P1 scanner demo, 6A).
+# Werkzeug 2.0.1 / Flask 2.0.1 carry known advisories; scanners should flag them.
+Flask==2.0.1
+Werkzeug==2.0.1
+Jinja2==3.0.1
+itsdangerous==2.0.1
+MarkupSafe==2.0.1
+click==8.0.1

@@ -1,0 +1,7 @@
+# Build context is lab/ — keep it small and avoid leaking lab tooling into images.
+compose/
+provision/
+attacker/
+images/*/README.md
+**/*.md
+**/.git

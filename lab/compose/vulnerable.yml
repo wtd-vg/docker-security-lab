@@ -1,0 +1,85 @@
+# =============================================================================
+#  VULNERABLE lab stack — the target for the end-to-end attack chain.
+#  LAB ONLY. Run inside the isolated VM. `docker compose -f vulnerable.yml up -d`
+#  Build context is the parent dir (lab/). See attacks/README.md for the chain.
+# =============================================================================
+name: docker-sec-lab
+
+services:
+  # --- Pillar 1 entry point: vulnerable-by-design web app (RCE + leaked image) -
+  web:
+    build:
+      context: ..
+      dockerfile: images/vuln/Dockerfile
+    image: docker-sec-lab/vuln-web:latest
+    container_name: dsl-web
+    # [BAD] runs as root (image has no USER). RCE => root in container.
+    ports:
+      - "127.0.0.1:8080:5000"   # VM-local only. Primary isolation is the VMware
+                                # host-only/internal network — keep it that way.
+    networks: [labnet]
+    restart: unless-stopped
+
+  # --- Pillar 2, path A: an over-privileged container ------------------------
+  privileged-svc:
+    image: ubuntu:22.04
+    container_name: dsl-privileged
+    # [BAD] full privileges: all caps, all devices, no seccomp/AppArmor.
+    privileged: true
+    command: ["sleep", "infinity"]
+    networks: [labnet]
+    restart: unless-stopped
+
+  # --- Pillar 2, path A': CAP_SYS_ADMIN + MAC disabled (mount-capable) -------
+  # NOTE: this is "SYS_ADMIN *and* AppArmor/seccomp off", not SYS_ADMIN alone.
+  # The 6B matrix (defense/hardening/escape-matrix.sh) varies these one at a
+  # time to show which control actually matters — this service is just a fixture.
+  capadmin-svc:
+    image: ubuntu:22.04
+    container_name: dsl-capadmin
+    cap_add: ["SYS_ADMIN"]
+    security_opt:
+      - apparmor=unconfined
+      - seccomp=unconfined
+    command: ["sleep", "infinity"]
+    networks: [labnet]
+    restart: unless-stopped
+
+  # --- Pillar 3, path B: the Docker socket bind-mounted into a container -----
+  socket-svc:
+    image: docker:27-cli
+    container_name: dsl-socket
+    # [BAD] mounting the daemon socket == root on the host for anyone in here.
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    command: ["sleep", "infinity"]
+    networks: [labnet]
+    restart: unless-stopped
+
+  # --- Pillar 3, path C: the Docker API exposed over TCP (unauthenticated) ----
+  # A socat sidecar republishes the socket as tcp://api-exposed:2375 on the lab
+  # network only (NOT published to the host). This models a 2375-exposed daemon
+  # without reconfiguring dockerd. The host-daemon variant is in
+  # provision/daemon-insecure.json (documented, opt-in).
+  api-exposed:
+    image: alpine/socat:latest
+    container_name: dsl-api
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    command: ["TCP-LISTEN:2375,fork,reuseaddr", "UNIX-CONNECT:/var/run/docker.sock"]
+    networks: [labnet]
+    restart: unless-stopped
+
+  # --- Attacker box (opt-in): `docker compose --profile attacker up -d` -------
+  attacker:
+    image: kalilinux/kali-rolling:latest
+    container_name: dsl-attacker
+    profiles: ["attacker"]
+    command: ["sleep", "infinity"]
+    networks: [labnet]
+    # attacker tools installed on first use; see attacks/README.md
+
+networks:
+  labnet:
+    name: dsl-labnet
+    driver: bridge

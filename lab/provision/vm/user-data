@@ -1,0 +1,40 @@
+#cloud-config
+# NoCloud seed for the Docker-Security lab VM (Ubuntu 24.04 cloud image).
+# Creates the 'lab' user (password: lab, + an injected SSH key for automation),
+# installs just enough to let the host copy the repo and run setup.sh.
+hostname: docker-sec-lab
+fqdn: docker-sec-lab
+manage_etc_hosts: true
+ssh_pwauth: true
+
+users:
+  - name: lab
+    groups: [sudo]
+    sudo: "ALL=(ALL) NOPASSWD:ALL"
+    shell: /bin/bash
+    lock_passwd: false
+    ssh_authorized_keys:
+      - __SSHKEY__
+
+chpasswd:
+  expire: false
+  users:
+    - {name: lab, password: lab, type: text}
+
+package_update: true
+package_upgrade: false
+packages:
+  - open-vm-tools
+  - git
+  - curl
+  - ca-certificates
+
+# Grow the root fs to fill the (enlarged) virtual disk.
+growpart: {mode: auto, devices: ['/']}
+resize_rootfs: true
+
+runcmd:
+  - [ touch, /home/lab/.cloud-init-done ]
+  - [ chown, 'lab:lab', /home/lab/.cloud-init-done ]
+
+final_message: "cloud-init done; docker-sec-lab ready for provisioning after $UPTIME s"

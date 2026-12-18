@@ -1,0 +1,70 @@
+# =============================================================================
+#  Falco custom rules for the Docker Security lab (experiment 6C).
+#  Install: sudo cp falco-rules.yaml /etc/falco/rules.d/dsl-lab-rules.yaml
+#           sudo falco --validate /etc/falco/rules.d/dsl-lab-rules.yaml
+#           sudo systemctl restart falco
+#  Load the STABLE falco_rules.yaml first (these reuse its macros:
+#  spawned_process, container, open_read). Fields verified against current Falco:
+#  no evt.dir (deprecated 0.42), no fd.dport (use fd.rport), no container_started.
+# =============================================================================
+
+- rule: DSL Shell In Container
+  desc: A shell was spawned inside a container (RCE / interactive foothold — step 02)
+  condition: spawned_process and container and proc.name in (sh, bash, dash, ash, zsh)
+  output: "DSL shell in container (image=%container.image.repository name=%container.name user=%user.name cmd=%proc.cmdline)"
+  priority: WARNING
+  tags: [container, shell, dsl, mitre_execution]
+
+- rule: DSL Suspicious Tool In Container
+  desc: Recon/escape tooling executed in a container (steps 03a/03b)
+  condition: spawned_process and container and proc.name in (capsh, nsenter, mount, unshare, fdisk, lsblk, nmap, chroot, debugfs, dd, e2fsck, blkid)
+  output: "DSL suspicious tool in container (proc=%proc.name cmd=%proc.cmdline image=%container.image.repository name=%container.name)"
+  priority: WARNING
+  tags: [container, dsl, mitre_discovery, mitre_privilege_escalation]
+
+- rule: DSL Raw Disk Device Opened In Container
+  desc: A containerized process opened a host block device directly (debugfs/dd raw-read escape — evades filename-based rules; steps 03b/6B)
+  condition: >
+    (evt.type in (open, openat, openat2)) and container and
+    (fd.name startswith /dev/sd or fd.name startswith /dev/nvme or
+     fd.name startswith /dev/vd or fd.name startswith /dev/dm- or
+     fd.name startswith /dev/mapper/)
+  output: "DSL raw disk device opened in container (device=%fd.name proc=%proc.cmdline name=%container.name)"
+  priority: CRITICAL
+  tags: [filesystem, dsl, mitre_credential_access, container_escape]
+
+- rule: DSL Sensitive Host File Read In Container
+  desc: A containerized process read host-only sensitive files, e.g. after a mount escape (steps 03b/04)
+  condition: >
+    open_read and container and
+    (fd.name=/etc/shadow or fd.name endswith HOST_PROOF.txt or
+     fd.name startswith /mnt/hostfs/ or fd.name startswith /host/)
+  output: "DSL sensitive host file read in container (file=%fd.name proc=%proc.cmdline name=%container.name)"
+  priority: CRITICAL
+  tags: [filesystem, dsl, mitre_credential_access, container_escape]
+
+- rule: DSL Docker Socket Opened In Container
+  desc: A containerized process opened the Docker daemon socket (step 04b)
+  condition: >
+    (evt.type in (open, openat, openat2)) and container and
+    (fd.name=/var/run/docker.sock or fd.name=/run/docker.sock)
+  output: "DSL docker.sock opened from container (proc=%proc.cmdline name=%container.name file=%fd.name)"
+  priority: WARNING
+  tags: [container, dsl, docker_socket, container_escape]
+
+- rule: DSL Host-Mounting Container Launched
+  desc: The docker/runc client was invoked to start a container mounting the host root or docker.sock, or privileged (step 04)
+  condition: >
+    spawned_process and proc.name in (docker, dockerd, runc, ctr) and
+    (proc.cmdline contains "/:/host" or proc.cmdline contains " --privileged" or
+     proc.cmdline contains "docker.sock" or proc.cmdline contains "privileged=true")
+  output: "DSL host-mounting/privileged container launched (cmd=%proc.cmdline user=%user.name)"
+  priority: CRITICAL
+  tags: [dsl, privileged, container_escape]
+
+- rule: DSL Outbound Docker API Connection
+  desc: A containerized process connected to an exposed Docker API TCP port (step 04c)
+  condition: evt.type=connect and container and fd.rport in (2375, 2376)
+  output: "DSL connection to Docker API port (%fd.name proc=%proc.cmdline name=%container.name)"
+  priority: NOTICE
+  tags: [network, dsl, docker_api]
