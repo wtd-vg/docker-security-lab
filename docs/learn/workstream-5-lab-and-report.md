@@ -63,7 +63,7 @@ Khoan gõ lệnh vội. Bạn thử đoán trong đầu một câu thôi: nếu 
 Giờ thì chuẩn bị một VM Ubuntu 24.04 sạch (nhớ chụp một bản snapshot trắng ngay trước khi làm để lỡ sai còn quay lại trong vài giây), rồi chạy thử xem dự đoán của bạn có trúng không:
 
 ```bash
-git clone <URL-repo-cua-nhom> Final_pentest && cd Final_pentest
+git clone https://github.com/wtd-vg/docker-security-lab.git Final_pentest && cd Final_pentest
 ./lab/provision/setup.sh
 #   đăng xuất/đăng nhập lại 1 lần (nhóm docker), rồi:
 ./lab/provision/setup.sh --status      # phải thấy mọi tool + 2 image OK

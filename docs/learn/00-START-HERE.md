@@ -107,7 +107,7 @@ cd ~/Final_pentest
 **Cách B — Tự dựng mới hoàn toàn từ code (rất khuyên dùng, và bắt buộc với bạn làm Workstream 5).** Vì 5 thành viên mỗi người ngồi một máy ở nhà riêng, cách làm việc chuẩn nhất là: chia sẻ code một lần qua GitHub private của nhóm, rồi mỗi bạn tự dựng một VM Ubuntu 22.04/24.04 sạch trên máy mình. Khi đã có VM Ubuntu mới, bạn chỉ cần chạy đúng 3 bước:
 ```bash
 # Bước 1: lấy repo về (URL repo nhóm trên GitHub)
-git clone <URL-repo-cua-nhom> Final_pentest && cd Final_pentest
+git clone https://github.com/wtd-vg/docker-security-lab.git Final_pentest && cd Final_pentest
 # Bước 2: chạy script provisioning (cài Docker, scanner, Falco; build 2 image)
 ./lab/provision/setup.sh
 # Bước 3: đăng xuất/đăng nhập lại 1 lần (để nhóm 'docker' có hiệu lực), rồi kiểm tra:

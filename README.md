@@ -18,7 +18,7 @@ Penetration Testing final project (USTH, 3rd year). A reproducible lab that chai
 
 ### Bước 1 — clone code
 ```bash
-git clone <URL-repo-cua-nhom> Final_pentest && cd Final_pentest
+git clone https://github.com/wtd-vg/docker-security-lab.git Final_pentest && cd Final_pentest
 ```
 
 ### Bước 2 — cần một VM Linux có Docker
