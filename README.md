@@ -74,7 +74,9 @@ scripts/     điều phối: run-chain, snapshot, teardown
 | 2 | Container Privileges | `docs/learn/workstream-2-privileges.md` | 6B — bảng chân trị escape |
 | 3 | Sockets & Docker API | `docs/learn/workstream-3-sockets-api.md` | chuỗi chính RCE→host |
 | 4 | Detection & Hardening | `docs/learn/workstream-4-detection-hardening.md` | 6C — Falco coverage + before/after |
-| 5 | Lab & Integration | `docs/learn/workstream-5-lab-and-report.md` | tái lập + ráp report/slide |
+| 5 | Lab & Integration | `docs/learn/workstream-5-lab-and-report.md` | 6D — hiệu năng web trước/sau gia cố, tái lập + tổng hợp báo cáo |
+
+**6D · Performance trade-off (WS5).** Trên VM lab Linux cgroup v2 đã build cả hai image, chạy `python3 -I defense/performance/benchmark.py` từ thư mục gốc khi VM rảnh. Xem [hướng dẫn 6D](docs/learn/workstream-5-lab-and-report.md) và bảng kết quả trong `evidence/6d-<UTC>/comparison.md`.
 
 Report + slide nộp viết bằng **tiếng Anh**; bộ guide để học bằng **tiếng Việt**.
 

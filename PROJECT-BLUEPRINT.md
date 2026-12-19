@@ -14,7 +14,7 @@
 | Language | — | **English** (report + slides + all deliverables) |
 | Report | depth | No page limit; depth, analysis and insight prioritised over length |
 | Structure (5) | A | Three pillars treated evenly, **stitched together by one end-to-end attack chain** |
-| Insight (6) | A+B+C | (A) scanner comparison, (B) escape config-flag matrix, (C) Falco detection coverage |
+| Insight (6) | A+B+C+D | (A) scanner comparison, (B) escape config-flag matrix, (C) Falco detection coverage, (D) web performance |
 | Defense (7) | A | Attack → harden → **re-run the same chain** and measure before/after |
 | Environment (8) | VMware | Ubuntu 24.04 Server VM on VMware Workstation 17.5.2, native Docker Engine, exported as a shareable appliance; VM data on drive E: |
 | Collaboration (11) | A | Claude coordinates and **builds** (lab, PoC, hardening, report); Codex **reviews**; agy **researches current CVEs with citations + builds slides** |
@@ -30,10 +30,11 @@
 
 Containers are not a security boundary by default — they are a *default-permissive* packaging and isolation mechanism built from Linux primitives (namespaces, cgroups, capabilities) with security controls (seccomp, LSM, user namespaces) layered on top and frequently **weakened by operators** for convenience. This project demonstrates, in a reproducible lab, how three common weaknesses — **vulnerable/leaky images, over-privileged containers, and exposed Docker sockets/APIs** — chain into full host compromise, then shows how each link is **detected and broken** by configuration hardening and runtime monitoring, measured before vs. after.
 
-The project's distinctive contribution ("insight") is three measured experiments rather than a feature tour:
+Four experiments address these questions.
 - **(A)** How much do image scanners *disagree*? (Trivy vs Grype vs Docker Scout on identical images.)
 - **(B)** Which single configuration flags actually stop a container escape? (A controlled matrix toggling `--privileged`, capabilities, seccomp, AppArmor, user-namespaces.)
 - **(C)** How much of the kill chain does runtime detection (Falco) actually catch? (Per-step caught/missed coverage.)
+- **(D)** How do the two web profiles compare on readiness, latency, resource use and basic functionality?
 
 ---
 
@@ -115,12 +116,13 @@ A single coherent kill chain runs through all three pillars, demonstrated agains
 
 ---
 
-## 6. The three insight experiments (the "insight" grade driver)
+## 6. Four lab experiments and optional context
 
 - **6A — Scanner disagreement.** Run Trivy, Grype, Docker Scout (+ Syft for SBOM) on an identical set: a fat base (`node`/`python` full), a slim base, a distroless/hardened build, and one known-CVE image. Measure: total findings, CRITICAL/HIGH counts, unique-to-one-scanner findings, false-positive spot-checks, SBOM completeness. Output: a comparison table + a diverging-bar chart. **Insight:** scanners are not interchangeable; quantify the gap.
 - **6B — Escape config-flag matrix.** For a fixed escape attempt (host-mount via `docker.sock` and via `--privileged`), toggle one control at a time — `--privileged` on/off, `--cap-drop=ALL` ± specific caps, `seccomp` default/unconfined, AppArmor on/off, `userns-remap` on/off, socket mounted/proxied — and record **escape succeeded / failed** for each cell. Output: a truth-table heatmap. **Insight:** shows the *minimum* control set that actually stops the escape.
 - **6C — Falco detection coverage.** Instrument the lab with Falco; run the full attack chain; record per-step whether a rule fired (and which), the latency, and the noise. Output: a kill-chain-vs-detection coverage map. **Insight:** which links are observable and which are blind spots.
-- **6D — (optional, passive) Exposure in the wild.** Report public Shodan/Censys *statistics* for exposed Docker API (port 2375). Read-only, cited, no scanning. Frames real-world prevalence.
+- **6D — Web performance trade-off (WS5).** Run `python3 -I defense/performance/benchmark.py` in the lab VM. Compare the web profiles over six alternating pairs, with 20 warm-up requests and 500 sequential requests per run. Report median paired changes and ranges for image size, readiness, mean and p95 latency, CPU, memory, request success and two smoke checks. Save the manifest, CSV and comparison under `evidence/6d-<UTC>/`. The comparison covers both image and runtime changes together.
+- **6E — (optional, passive) Exposure in the wild.** Report public Shodan/Censys *statistics* for exposed Docker API (port 2375). Read-only, cited, no scanning. Frames real-world prevalence.
 
 ---
 
@@ -159,10 +161,10 @@ Anchor the project to real, recent events. **Claude drafts from knowledge up to 
 5. Lab Architecture & Methodology (reproducible, lab-as-code)
 6. Pillar 1 — Image Security (+ experiment 6A)
 7. Pillar 2 — Container Privileges (+ experiment 6B)
-8. Pillar 3 — Exposed Sockets & Docker API (+ 6D)
+8. Pillar 3 — Exposed Sockets & Docker API (+ 6E)
 9. End-to-End Attack Chain (full walkthrough + evidence)
 10. Detection Engineering (experiment 6C)
-11. Hardening & Re-Test (CIS mapping, before/after)
+11. Hardening & Re-Test (CIS mapping, before/after, web performance 6D)
 12. Current Threat Landscape (2024–2026, cited)
 13. Findings Summary & Risk Ratings (CVSS, likelihood × impact)
 14. Recommendations & Secure-by-Default Checklist
@@ -170,7 +172,7 @@ Anchor the project to real, recent events. **Claude drafts from knowledge up to 
 16. Appendices — full PoC listings, scan outputs, Falco rules, exact reproduction steps, references
 
 ### 9.2 Presentation (`docs/presentation/`)
-~20-minute talk, ~18–22 slides: hook (a recent incident) → why containers aren't a boundary → internals in one diagram → threat model → lab architecture → 3 pillars (1 concept + 1 demo each) → the live attack-chain demo → 3 experiment result slides (6A/6B/6C) → hardening before/after → 2025–26 CVE landscape → takeaways + checklist → Q&A → references. Each member presents their own workstream. Live demo with a **recorded video backup**.
+~20-minute talk, ~18–22 slides: hook (a recent incident) → why containers aren't a boundary → internals in one diagram → threat model → lab architecture → 3 pillars (1 concept + 1 demo each) → the live attack-chain demo → 4 experiment result slides (6A/6B/6C/6D) → hardening before/after → 2025–26 CVE landscape → takeaways + checklist → Q&A → references. Each member presents their own workstream. Live demo with a **recorded video backup**.
 
 ### 9.3 Evidence (`evidence/`)
 Screenshots, terminal recordings (asciinema/gif), raw scan JSON, Falco logs, docker-bench reports — all timestamped and referenced by report section.
@@ -183,9 +185,9 @@ Screenshots, terminal recordings (asciinema/gif), raw scan JSON, Falco logs, doc
 |----|-------|-------|-----------------|
 | **WS1 — Images** | TBD | image recon, secrets-in-layers, scanner comparison (6A), SBOM, signing, remediation | §6 |
 | **WS2 — Privileges** | TBD | capabilities/`--privileged`/namespaces, escape PoCs, config-flag matrix (6B) | §7 |
-| **WS3 — Sockets/API** | TBD | `docker.sock`, TCP 2375, socket-proxy, mTLS, passive OSINT (6D) | §8 |
+| **WS3 — Sockets/API** | TBD | `docker.sock`, TCP 2375, socket-proxy, mTLS, passive OSINT (6E) | §8 |
 | **WS4 — Detection & Hardening** | TBD | Falco (6C), seccomp/AppArmor/userns profiles, CIS/docker-bench, harden + re-run | §10, §11 |
-| **WS5 — Lab & Integration** | TBD | lab-as-code, snapshots, attack-chain orchestration (§9), report assembly + editing, presentation build, demo logistics | §5, §9, editor |
+| **WS5 — Lab & Integration** | TBD | web benchmark (6D), lab-as-code, snapshots, attack-chain orchestration (§9), report assembly + editing, presentation build, demo logistics | §5, §9, §11 (6D), editor |
 
 > Assign names + strengths at the first team meeting. Suggested fit: strongest Linux/Docker person → WS2 or WS4; best writer/editor → WS5; best presenter can take any front-facing pillar.
 
@@ -214,7 +216,7 @@ Screenshots, terminal recordings (asciinema/gif), raw scan JSON, Falco logs, doc
 | M0 Kickoff | this blueprint; repo; roles assigned; lab VM downloading |
 | M1 Lab up | VM provisioned, target stack running, snapshots taken |
 | M2 Attacks | all three escape paths + full chain working, evidence captured |
-| M3 Experiments | 6A/6B/6C data collected, charts drawn |
+| M3 Experiments | 6A/6B/6C/6D data collected, charts drawn |
 | M4 Harden & re-run | hardened stack, before/after + CIS deltas |
 | M5 Report draft | all sections drafted; Codex review; agy citations resolved |
 | M6 Review & slides | report finalised; deck built; demo rehearsed + recorded |

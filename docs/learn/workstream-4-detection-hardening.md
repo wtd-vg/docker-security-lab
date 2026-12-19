@@ -1,165 +1,261 @@
 # Workstream 4 — Detection & Hardening
 
-> **Câu hỏi của bạn trên sân khấu:** *"Mình có thật sự *thấy* được đòn tấn công không, và hardening có cắt được attack surface một cách đo đếm được không — cùng một đòn, trước vs sau?"*
+> **Câu hỏi dành cho bạn khi thuyết trình:** *"Nhóm mình có thực sự *phát hiện* được cuộc tấn công không? Nếu chạy cùng một kịch bản trước và sau khi gia cố, mình có thể đo xem bề mặt tấn công đã thu hẹp được bao nhiêu không?"*
 
-Chủ mảng: ____________  ·  Công cụ: **Falco** (phát hiện runtime), **docker-bench-security** (CIS), stack **hardened**  ·  Bạn sở hữu: **6C (Falco coverage)** + **chạy-lại before/after**
+Người thực hiện: ____________  ·  Công cụ: **Falco** (phát hiện hành vi bất thường khi container chạy), **docker-bench-security** (CIS), stack **hardened**  ·  Phần việc phụ trách: **6C (độ phủ cảnh báo của Falco)** + **chạy đối chiếu trước và sau khi gia cố**
 
-Nếu ở ba mảng trước, cả nhóm đã đóng vai kẻ tấn công đi cậy từng cánh cửa của Docker, thì ở Workstream 4, bạn chính là người bước ra sân khấu trong vai người giữ thành (Blue Team). Sau khi khán giả vừa xem liên tiếp mấy màn chọc thủng container lấy quyền root máy thật, ai ngồi dưới cũng sẽ tự hỏi đúng câu hỏi sân khấu của bạn ở trên. Nhiệm vụ của bạn không phải là nói lý thuyết suông kiểu *"hãy cấu hình bảo mật cho tốt"*, mà là chứng minh bằng con số và thực nghiệm: chuông báo động có thật sự reo đúng lúc không, và tấm khiên phòng thủ có thật sự bẻ gãy được mũi giáo vừa dùng không.
+Ở ba mảng trước, cả nhóm đã thử nhìn Docker từ góc độ của người tấn công. Sang Workstream 4, bạn sẽ đứng ở vị trí của đội phòng thủ (Blue Team). Sau khi xem nhóm minh họa những cách thoát khỏi container để giành quyền root trên máy chủ, có lẽ người nghe cũng đang tự hỏi hai câu ở đầu bài. Nếu chỉ khuyên *"hãy cấu hình bảo mật cho tốt"* thì người nghe vẫn chưa biết biện pháp nào thực sự có tác dụng. Bạn sẽ dùng số liệu từ các lần chạy thử để trả lời cụ thể hơn. Hệ thống có phát cảnh báo đúng lúc không? Khi nhóm chạy lại đúng kịch bản vừa trình bày, các biện pháp phòng thủ có chặn được cuộc tấn công không?
 
-Một lời khuyên nhỏ trước khi bắt đầu: đừng vội copy-paste lệnh cho xong để lấy kết quả. Ở mỗi bước thực hành bên dưới, bạn hãy đi chậm lại như đang tự khám phá — dừng vài giây đoán thử điều gì sắp xảy ra, chạy lệnh xem thực tế ra sao, lật nắp máy tìm hiểu *tại sao* nó hoạt động như vậy, mở file luật hoặc cấu hình ra đọc tận mắt, thử tháo bớt một mắt xích để xem chuyện gì đổi khác, rồi tập giải thích lại bằng lời của chính bạn. Nhớ để dành mục **D. Đáp án tham khảo** mở sau cùng nhé, tự mình thấy kết quả trước sẽ thú vị hơn rất nhiều!
+Một lời khuyên nhỏ trước khi bắt đầu: bạn đừng vội sao chép rồi chạy hết các lệnh một lượt chỉ để lấy kết quả. Ở mỗi bước thực hành bên dưới, hãy dành vài giây dự đoán điều gì sẽ xảy ra rồi chạy lệnh để kiểm chứng. Để hiểu *tại sao* bạn lại thu được kết quả đó, hãy mở tệp chứa các luật hoặc cấu hình để đọc, thử bỏ bớt một thành phần xem kết quả thay đổi ra sao, rồi tập giải thích lại bằng lời của chính mình. Nhớ để dành mục **D. Đáp án tham khảo** mở sau cùng nhé, tự mình thấy kết quả trước sẽ thú vị hơn rất nhiều!
 
 ---
 
-## A. Bức tranh lớn — hiểu cái "tại sao" trước khi gõ lệnh
+## A. Bức tranh lớn — hiểu mục đích của từng phép thử trước khi gõ lệnh
 
-Hãy hình dung chuyện bảo vệ một ngôi nhà. Bạn luôn cần hai nửa phối hợp với nhau: **Ngăn chặn** (*Prevention / Hardening*) là lắp ổ khóa xịn, cất chìa khóa dự phòng dưới thảm, xây bít những lối đi phụ không cần thiết — tương ứng với việc dùng image tối giản, gỡ bớt `capabilities`, không gắn `socket` bừa bãi và cô lập mạng. Còn **Phát hiện** (*Detection*) là hệ thống cảm biến chuyển động và camera hành lang — lỡ kẻ gian vẫn lách qua được cửa trước thì chuông báo động lập tức hú vang. Một báo cáo pentest xuất sắc luôn trình bày trọn vẹn cả hai nửa này, và hay nhất là chỉ ra được rằng hệ thống phát hiện vẫn cứu nguy kịp thời ngay cả khi lớp ngăn chặn chưa hoàn hảo.
+Hãy hình dung chuyện bảo vệ một ngôi nhà. Bạn cần phối hợp hai việc. **Ngăn chặn** (*Prevention / Hardening*) là lắp ổ khóa chắc chắn, cất chìa khóa dự phòng ở nơi an toàn thay vì để dưới thảm và đóng các lối đi phụ không cần thiết. Trong Docker, các biện pháp tương ứng là dùng image tối giản, gỡ bớt `capabilities`, chỉ gắn `socket` khi thực sự cần và cô lập mạng. Còn **Phát hiện** (*Detection*) là hệ thống cảm biến chuyển động và camera hành lang — nếu có người lẻn vào được qua cửa trước, chuông báo động sẽ reo để bạn kịp xử lý. Một báo cáo pentest thuyết phục cần trình bày đầy đủ cả hai phần, đặc biệt là chỉ ra khi nào hệ thống vẫn có thể cảnh báo kịp thời dù biện pháp ngăn chặn chưa phát huy hết tác dụng.
 
-Vậy làm sao để lắp "camera" nhìn thấu vào bên trong hàng chục container mà không cần cài phần mềm gián điệp vào từng cái? Bí mật nằm ở kiến trúc cốt lõi của Docker: mọi container đều dùng chung nhân Linux (**kernel**) của máy chủ. Mỗi khi một chương trình trong container muốn chạy file thực thi, mở tài liệu hay tạo kết nối mạng, nó buộc phải đi qua "cửa hải quan" của kernel bằng các lời gọi hệ thống (**syscall**). **Falco** đứng canh ngay cửa hải quan đó (thông qua probe **eBPF** hiện đại), lắng nghe dòng chảy `syscall` theo thời gian thực rồi đối chiếu với bộ **luật (rules)**.
+Vậy làm sao để đặt "camera" theo dõi hoạt động của hàng chục container mà không phải cài phần mềm giám sát trong từng container? Câu trả lời nằm ở cách Docker hoạt động: mọi container đều dùng chung nhân Linux (**kernel**) của máy chủ. Mỗi khi một chương trình trong container muốn chạy tệp thực thi, mở tài liệu hay tạo kết nối mạng, nó buộc phải đi qua "cửa hải quan" của kernel bằng các lời gọi hệ thống (**syscall**). **Falco** theo dõi các sự kiện ngay tại cửa này thông qua một đầu dò (probe) **eBPF** hiện đại, ghi nhận các `syscall` theo thời gian thực rồi đối chiếu với bộ **luật (rules)**.
 
-Khi mở một luật của Falco ra, bạn sẽ thấy ba phần rất dễ đọc: `condition` (điều kiện khi nào thì hú còi), `output` (ghi thông tin gì ra dòng cảnh báo), và `priority` (mức độ khẩn cấp). Để người viết không phải định nghĩa lại từ đầu những khái niệm cơ bản, các luật của chúng ta tái sử dụng nhiều **macro** dựng sẵn (như `spawned_process`, `container`, `open_read`) nằm trong `ruleset` chuẩn của Falco. Cũng vì đứng trên vai bộ khung này nên file luật riêng của nhóm chỉ nạp thành công *khi đi kèm* `ruleset` nền.
+Khi mở một luật của Falco ra, bạn sẽ thấy ba phần rất dễ đọc: `condition` (điều kiện để phát cảnh báo), `output` (thông tin hiển thị trong cảnh báo), và `priority` (mức độ khẩn cấp). Để người viết không phải định nghĩa lại từ đầu những khái niệm cơ bản, các luật của chúng ta tái sử dụng nhiều **macro** dựng sẵn (như `spawned_process`, `container`, `open_read`) nằm trong `ruleset` chuẩn của Falco. Vì các macro này được định nghĩa trong bộ luật chuẩn nên Falco chỉ nạp được tệp luật riêng của nhóm *khi đi kèm* `ruleset` nền.
 
-Mục tiêu của chúng ta là ánh xạ hệ thống báo động khớp vào từng mắt xích của chuỗi tấn công: mỗi bước kẻ tấn công đi trong container phải làm nổ ít nhất một (`≥1`) luật — từ lúc shell bất ngờ mọc lên trong container (RCE), công cụ dò thám (recon) khởi chạy, file nhạy cảm của máy thật bị mở đọc, `docker.sock` bị chạm vào, một container gắn ổ đĩa host được dựng lên, cho tới kết nối vươn ra cổng Docker API.
+Mục tiêu của chúng ta là đối chiếu cảnh báo với từng bước trong chuỗi tấn công. Mỗi bước diễn ra bên trong container cần kích hoạt ít nhất một (`≥1`) luật. Các hành vi cần theo dõi bao gồm việc bất ngờ mở shell trong container (RCE), chạy công cụ dò tìm thông tin (recon), đọc tệp nhạy cảm trên máy chủ, truy cập `docker.sock`, khởi động container có gắn ổ đĩa của host và kết nối đến cổng Docker API.
 
-Nhưng điểm đắt giá nhất của mảng này nằm ở chỗ: **hệ thống phát hiện hoàn toàn có thể bị qua mặt — và chính pha "né" đó lại là một finding cực hay!** Hãy nhớ lại đòn thoát container bằng `debugfs` ở mảng trước. Thay vì đi đường chính ngạch mở file trên hệ thống tệp, `debugfs` thò tay đọc thẳng dữ liệu từ ổ đĩa thô (**block device**) của máy chủ — giống như kẻ trộm không mở phong bì mang tên `HOST_PROOF.txt`, mà tháo luôn mặt đĩa cứng ra soi từng rãnh từ tính. Ở tầng `syscall`, kernel **chưa bao giờ** thấy lệnh mở nào mang tên `HOST_PROOF.txt` cả! Bởi vậy, mọi luật chỉ chăm chăm canh *tên file* đều trượt sạch. Cách vá đúng chất kỹ sư phòng thủ (*detection engineering*) là đổi tư duy sang canh **hành động**: một container bình thường không có lý do gì được phép mở thiết bị đĩa thô cả. Trình bày được mạch truyện *"phát hiện lỗ hổng mù → giải thích cơ chế lách → viết luật vá"* luôn được hội đồng chấm điểm rất cao.
+Có một kết quả rất đáng để đưa vào báo cáo: **khi một hành vi không tạo ra cảnh báo như dự đoán, có thể bạn vừa tìm ra điểm mù của hệ thống phát hiện.** Hãy nhớ lại đòn thoát container bằng `debugfs` ở mảng trước. Thay vì mở tệp theo đường dẫn trên hệ thống tệp, `debugfs` đọc trực tiếp dữ liệu thô từ thiết bị khối (**block device**) của máy chủ — bạn có thể hình dung sự khác biệt giữa việc mở tài liệu có tên `HOST_PROOF.txt` và việc đọc trực tiếp từng vùng dữ liệu trên đĩa. Ở tầng `syscall`, kernel **không hề ghi nhận** thao tác mở tệp nào có tên `HOST_PROOF.txt` trong lần thử này. Vì vậy, những luật chỉ kiểm tra *tên tệp* đều bỏ sót hành vi đó. Khi xây dựng cơ chế phát hiện (*detection engineering*), bạn có thể chuyển sang theo dõi **hành động** vì một container thông thường hiếm khi cần mở trực tiếp thiết bị đĩa. Cách trình bày theo trình tự *"tìm ra điểm mù → giải thích vì sao luật bỏ sót → viết luật bổ sung"* sẽ giúp hội đồng đánh giá cao quá trình phân tích của nhóm.
 
-Sau khi đã thấy rõ đòn đánh qua mắt thần Falco, chúng ta sẽ dựng bức tường **Hardening** cụ thể bằng stack `hardened`, kết hợp đủ ba trụ cột từ các mảng trước:
+Sau khi tìm hiểu cách Falco phát hiện từng hành vi, bạn sẽ thực hành **gia cố hệ thống (Hardening)** với stack `hardened`, kết hợp các biện pháp ở cả ba mảng trước:
 - **Pillar 1 (Image):** dùng image `distroless` kết hợp chạy bằng user `non-root`.
-- **Pillar 2 (Quyền hạn & Runtime):** thu hồi sạch quyền với `cap_drop: ALL`, bật `no-new-privileges`, ép hệ thống tệp gốc thành chỉ-đọc (`read_only`), chạy user `non-root`, và giữ lớp lọc `seccomp`/AppArmor.
-- **Pillar 3 (Socket & Mạng):** tuyệt đối **không gắn socket thô** — thay bằng một **proxy lọc socket** đặt nằm riêng trên mạng `internal`. Bên cạnh đó, tầng daemon cũng có cấu hình cứng hóa trong `provision/daemon-hardened.json` (`userns-remap`, tắt `icc`, bật `live-restore`).
+- **Pillar 2 (Quyền hạn & Runtime):** thu hồi toàn bộ capability với `cap_drop: ALL`, bật `no-new-privileges`, đặt hệ thống tệp gốc ở chế độ chỉ đọc (`read_only`), chạy với người dùng `non-root`, và giữ lớp lọc `seccomp`/AppArmor.
+- **Pillar 3 (Socket & Mạng):** tuyệt đối **không gắn trực tiếp socket** vào container ứng dụng. Hãy dùng một **proxy lọc yêu cầu gửi qua socket** đặt riêng trên mạng `internal`. Bên cạnh đó, tầng daemon cũng có cấu hình gia cố trong `provision/daemon-hardened.json` (`userns-remap`, tắt `icc`, bật `live-restore`).
 
-Để đo đạc độ cứng cáp ấy một cách khách quan, ta có hai thước đo bổ trợ nhau. Thứ nhất là **CIS Docker Benchmark** (chạy qua công cụ `docker-bench-security`), đóng vai trò như bảng kiểm tra sức khỏe tiêu chuẩn ngành cho cấu hình daemon, host, image và runtime. Điểm số trước/sau từ checklist này rất có uy tín, nhưng giấy khám sức khỏe tốt chưa chắc đồng nghĩa với việc đỡ được đòn thật. Vì thế, **thiết kế thí nghiệm cốt lõi (quyết định 7A)** của chúng ta là đem bắn **y hệt** chuỗi tấn công cũ vào thẳng stack `hardened`: giữ nguyên đầu vào, chỉ đổi cấu hình phòng thủ, rồi ghi nhận chính xác bước nào giờ đã gãy và *tại sao* nó gãy.
+Để đánh giá khách quan hiệu quả của các biện pháp gia cố, chúng ta sẽ dùng hai thước đo bổ sung cho nhau. Thứ nhất là **CIS Docker Benchmark** (chạy qua công cụ `docker-bench-security`), một bộ tiêu chí chuẩn để kiểm tra cấu hình daemon, host, image và runtime. Điểm số trước và sau khi gia cố là cơ sở đối chiếu đáng tin cậy, nhưng điểm cao chưa đủ để kết luận rằng hệ thống chặn được một cuộc tấn công cụ thể. Vì thế, **thiết kế thí nghiệm cốt lõi (quyết định 7A)** của chúng ta là chạy lại **đúng chuỗi tấn công đã thử** trên stack `hardened`. Bạn giữ nguyên đầu vào, chỉ thay đổi cấu hình phòng thủ, rồi ghi lại chính xác bước nào bị chặn và *vì sao* bước đó bị chặn.
 
-Trước khi bắt tay vào gõ lệnh, bạn có thể đảo mắt qua mấy file nguyên liệu chính trong repo để quen mặt chữ: `defense/detection/falco-rules.yaml` (cùng file README cạnh nó), `defense/hardening/README.md`, `lab/compose/hardened.yml`, và `lab/provision/daemon-hardened.json`.
+Trước khi bắt tay vào gõ lệnh, bạn có thể dành ít phút làm quen với các tệp chính sẽ dùng trong repo: `defense/detection/falco-rules.yaml` (cùng tệp README trong cùng thư mục), `defense/hardening/README.md`, `lab/compose/hardened.yml`, và `lab/provision/daemon-hardened.json`.
 
 ---
 
-## B. Làm từng bước (chạy trên VM lab)
+## B. Làm từng bước — tự tay dựng "đài quan sát" rồi đo phòng thủ (full detection lab)
 
-### Bước 1 — Xác nhận Falco chạy và nạp luật của mình (làm nóng)
+> **Chuẩn bị:** `cd ~/Final_pentest`, và nên mở **2 cửa sổ terminal** trên VM lab: một cửa sổ để *xem cảnh báo Falco trực tiếp*, một cửa sổ để *bắn từng bước tấn công*. Cách làm này cho bạn cảm giác thật của một SOC analyst: tấn công một bên, chuông báo nổ bên kia.
+>
+> Mạch làm việc: dựng đài quan sát → bắn từng bước tấn công và xem alert nổ realtime (6C) → tự tìm điểm mù và vá luật → chạy đối chiếu trước/sau khi gia cố → chấm điểm CIS.
 
-Trước khi diễn tập báo cháy, việc đầu tiên luôn là kiểm tra xem chuông báo cháy đã cắm điện và đã nạp đúng bộ luật của nhóm mình chưa. Không gì mất thời gian bằng việc ngồi tìm hiểu tại sao tấn công mãi không thấy alert, hóa ra chỉ vì Falco chưa đọc file luật! Bạn hãy khởi động lại dịch vụ Falco và kiểm tra nhanh dòng nhật ký nạp luật:
+### Giai đoạn 1 — Dựng đài quan sát (Falco)
+
+#### Bước 1 — Xác nhận Falco chạy và đã nạp luật của nhóm
 
 ```bash
 sudo systemctl restart falco-modern-bpf
 sudo journalctl -u falco-modern-bpf -n 20 --no-pager | grep -i 'rules.d\|validation'
 ```
 
-Nhìn vào kết quả trả về trên màn hình, bạn chỉ cần thấy dòng `/etc/falco/rules.d/dsl-lab-rules.yaml | schema validation: ok` là yên tâm — cảm biến eBPF đã thức giấc và bộ luật custom của nhóm đã vượt qua bước kiểm tra cú pháp gọn gàng. Màn khởi động thế là xong, giờ mình vào phần chính nhé!
+Tìm dòng `/etc/falco/rules.d/dsl-lab-rules.yaml | schema validation: ok` — nghĩa là bộ luật riêng của nhóm đã qua kiểm tra cấu trúc và được nạp cùng ruleset nền.
 
-### Bước 2 — Thí nghiệm 6C: Bật Falco theo dõi chuỗi tấn công và giải mã tiếng chuông
+#### Bước 2 — Mở "màn hình radar": theo dõi cảnh báo trực tiếp
 
-Khoan chạy lệnh tấn công ngay nhé. Bạn hãy lấy một mẩu giấy nháp (hoặc mở khung ghi chú), nhớ lại 6 bước diễn ra bên trong container của chuỗi tấn công hoàn chỉnh. Với **từng bước một**, hãy thử đoán trước xem Falco sẽ tóm gọn nó nhờ dấu hiệu gì: có shell lạ mọc lên? công cụ hệ thống bị gọi? ai đó mở `docker.sock`? hay file nhạy cảm trên máy chủ bị đọc? Cứ viết nhanh dự đoán của bạn ra trước — lát nữa đối chiếu với log thật bạn sẽ nhớ sâu hơn gấp bội.
-
-Giờ thì bấm giờ (`START`), thả toàn bộ chuỗi tấn công vào bản `vulnerable`, chờ vài giây cho Falco ghi hết sự kiện xuống nhật ký, rồi thống kê xem những luật custom nào của nhóm (`DSL ...`) đã nổ:
+Ở **cửa sổ A**, bật chế độ xem log cuộn theo thời gian thực rồi để yên đó:
 
 ```bash
-cd ~/Final_pentest
-START=$(date "+%Y-%m-%d %H:%M:%S")
-./scripts/run-chain.sh vulnerable >/tmp/chain.out 2>&1
-sleep 5
-sudo journalctl -u falco-modern-bpf --since "$START" -o cat --no-pager > /tmp/falco.log
-grep -oE 'DSL [A-Za-z/ -]+' /tmp/falco.log | sort | uniq -c | sort -rn   # đếm theo luật custom
-grep -c 'raw disk device opened' /tmp/falco.log                          # luật raw-disk có bắt debugfs?
+sudo journalctl -u falco-modern-bpf -f -o cat     # để chạy, sang cửa sổ B để tấn công
 ```
 
-Bạn hãy nhìn bảng đếm số lần xuất hiện của từng luật vừa hiện ra và so với tờ giấy dự đoán ban đầu. Có bước nào lên tiếng đúng như bạn nghĩ không, và có bước nào bạn tưởng sẽ bị luật này bắt nhưng thực tế lại rơi vào luật khác (hoặc im bặt) không?
+Từ giờ, mỗi hành vi đáng ngờ bạn tạo ra ở cửa sổ B sẽ hiện ngay tại đây. Đây là khác biệt lớn so với "chạy script rồi mới đọc log": bạn thấy **nhân–quả tức thì**.
 
-Tại sao bảng kết quả lại phân bổ như vậy? Bí quyết nằm ở chỗ Falco không hề hiểu khái niệm con người kiểu *"tệp tin `HOST_PROOF.txt` vừa bị đánh cắp"*. Thứ duy nhất Falco nhìn thấy dưới đáy hệ thống là **syscall thật** đi qua nhân Linux:
-- Khi kẻ tấn công gọi shell hoặc công cụ dò thám, kernel xử lý syscall `execve` (khởi tạo tiến trình mới) → khớp ngay vào luật canh shell hoặc công cụ đáng ngờ.
-- Khi tiến trình nói chuyện với Docker daemon qua socket, kernel thấy `connect` hướng tới file socket → nổ luật canh `docker.sock`.
-- Khi bước thoát container mở trực tiếp đường dẫn nhạy cảm được gắn từ máy chủ, kernel thấy lệnh `open` vào đường dẫn đó → nổ luật `sensitive-file`.
-- Còn khi `debugfs` thò thẳng xuống phân vùng ổ cứng, kernel bắt gặp lệnh `open` nhắm vào một block device dạng `/dev/sd*` → nổ luật `raw-disk`.
+### Giai đoạn 2 — Bắn từng bước tấn công, xem luật nào nổ (Thí nghiệm 6C)
 
-Nói ngắn gọn: mỗi dòng cảnh báo bạn thấy là kết quả của một luật khớp trúng một *mẫu syscall*, chứ không phải phép màu đoán tên một file cụ thể.
+> Tất cả các lệnh dưới đây gõ ở **cửa sổ B**. Trước mỗi lệnh, đoán xem luật Falco nào sẽ nổ, rồi liếc cửa sổ A để đối chiếu.
 
-Để thấy tận mắt cơ chế này được viết thành câu chữ ra sao, bạn hãy mở file `defense/detection/falco-rules.yaml` lên đọc thử. Đừng ngại cú pháp YAML, nó gần như tiếng Anh đời thường thôi! Hãy lướt qua từng luật xem dòng `condition` của nó đang rình bắt hành vi gì, rồi dừng lại thật kỹ ở luật **`DSL Raw Disk Device Opened In Container`**. Bạn có để ý tại sao luật này lại soi *tên thiết bị ổ đĩa* (`/dev/sd*|/dev/nvme*|…`) thay vì đi tìm tên file bị đánh cắp không? Đó chính là bản vá nhóm thiết kế riêng để trị đòn tàng hình của `debugfs` đấy.
+#### Bước 3 — Bắn RCE: shell lạ trong container
 
-Giờ đến phần thú vị nhất của thí nghiệm này — tự tay tái hiện màn **"né → vá"** để lấy chất liệu kể chuyện trên sân khấu! Bạn hãy tạm thời **tắt** luật raw-disk đi bằng cách thêm dấu `#` (comment) khóa luật đó lại trong file ở thư mục `rules.d` (`/etc/falco/rules.d/dsl-lab-rules.yaml`), chạy `sudo systemctl restart falco-modern-bpf`, rồi kích hoạt lại riêng bước thoát bằng `debugfs`. Trước khi mở log, thử đoán xem: khi không còn luật raw-disk nữa, liệu luật `Sensitive Host File Read` của mình có đứng ra bắt thay được không?
+```bash
+( cd lab/compose && docker compose -f vulnerable.yml up -d )
+curl -s --get http://localhost:8080/ping --data-urlencode 'host=127.0.0.1; id' ; echo
+```
 
-Mở log ra xem, bạn sẽ thấy nó im phăng phắc! Luật đọc file nhạy cảm hoàn toàn mù trước đòn này, bởi `debugfs` đâu có gọi syscall *mở file* — nó *mở thiết bị ổ đĩa* rồi tự đọc cấu trúc dữ liệu thô bên trong. Bây giờ bạn hãy mở comment bật lại luật raw-disk, khởi động lại Falco và chạy lại một lần nữa: tiếng còi báo động lập tức vang lên! Chỉ với vài phút thử nghiệm đó, bạn vừa tự tay đi trọn vòng đời của một bài toán detection engineering thực thụ.
+Liếc cửa sổ A: bạn sẽ thấy cảnh báo **`DSL Shell In Container`** (và có thể cả luật built-in "shell với terminal"). Cơ chế: kernel xử lý `execve` khi một shell mới khởi chạy trong container — Falco bắt ngay mẫu syscall đó.
 
-Trước khi chuyển sang bước tiếp theo, bạn hãy tự kiểm tra nhanh xem mình đã nắm chắc ba ý cốt lõi này để giải thích cho đồng đội chưa nhé: *Falco thực chất khớp cảnh báo dựa trên cái gì chứ không phải tên file? Tại sao đòn `debugfs` lại lọt qua mặt luật canh tên file? Và dòng `condition` nào đã khóa chặt lối đi vòng đó?*
+#### Bước 4 — Bắn recon + đọc đĩa thô: công cụ lạ & raw-disk
 
-### Bước 3 — Chạy-lại before/after: Đem mũi giáo cũ đâm thử vào tấm khiên hardened
+```bash
+docker exec dsl-privileged sh -c 'lsblk; debugfs -R "cat /root/HOST_PROOF.txt" /dev/sda1 2>/dev/null | head -1'
+```
 
-Báo động kêu chuẩn rồi, nghĩa là kẻ trộm bước vào nhà là ta *thấy* ngay. Nhưng làm bảo mật thì không ai muốn chỉ ngồi nhìn camera xem trộm khuân đồ cả — ta muốn cánh cửa phải chặn đứng chúng ngay từ đầu! Đây chính là phần "đinh" thứ hai mà bạn làm chủ: bắn lại đúng chuỗi tấn công vừa rồi vào thẳng hệ thống `hardened` để đo xem mặt trận thay đổi ra sao.
+Cửa sổ A sẽ nổ **`DSL Suspicious Tool In Container`** (thấy `lsblk`/`debugfs`) và **`DSL Raw Disk Device Opened In Container`** (thấy tiến trình mở `/dev/sda1`). Hãy ghi nhớ luật raw-disk này — Bước 8 bạn sẽ tự chứng minh vì sao nó *bắt buộc* phải tồn tại.
 
-Trước khi gõ lệnh, có một chi tiết cực hay dành cho bạn suy đoán: ứng dụng web bên trong bản `hardened` thực chất vẫn giữ **nguyên xi** lỗ hổng `command-injection` trong mã nguồn y hệt bản lỗi (chúng ta chưa hề sửa một dòng code nào của app!). Theo bạn, bước RCE (thực thi lệnh từ xa) chuyến này có còn chạy được nữa không? Nếu không, chính xác thuộc tính nào của container image đã làm tê liệt nó dù lỗ hổng phần mềm vẫn nằm nguyên ở đó?
+#### Bước 5 — Bắn truy cập socket
 
-Hãy chạy chuỗi kiểm thử trên bản `hardened` rồi đặt hai bản tóm tắt kết quả nằm cạnh nhau để kiểm chứng suy đoán của bạn:
+```bash
+docker exec dsl-socket docker -H unix:///var/run/docker.sock version >/dev/null
+```
+
+Cửa sổ A nổ **`DSL Docker Socket Opened In Container`**: kernel thấy `connect` tới tệp socket → luật khớp.
+
+#### Bước 6 — Bắn chuỗi chính (đọc file host qua API)
+
+```bash
+bash attacks/02-container-rce/chain-via-rce.sh http://localhost:8080 api-exposed 2375 >/dev/null 2>&1
+```
+
+Cửa sổ A: để ý **`DSL Sensitive Host File Read In Container`** nổ khi container mới đọc `/host/root/HOST_PROOF.txt`, kèm cảnh báo mức NOTICE **`DSL Outbound Docker API Connection`** (web mở kết nối tới `api-exposed:2375`). *Lưu ý tinh tế:* chuỗi chính tạo container qua **Docker API trực tiếp** (không gọi `docker` CLI), nên luật `DSL Host-Mounting Container Launched` **không** nổ cho chuỗi này — nó chỉ nổ với kịch bản dùng CLI (như Bước 5). Đây là một điểm trung thực quan trọng khi thuyết trình.
+
+#### Bước 7 — Thống kê độ phủ một cách hệ thống + đọc luật
+
+Giờ dừng theo dõi realtime (Ctrl-C ở cửa sổ A), rồi chạy trọn chuỗi một lần để lập bảng đếm 6C:
+
+```bash
+START=$(date "+%Y-%m-%d %H:%M:%S")
+./scripts/run-chain.sh vulnerable >/tmp/chain.out 2>&1 ; sleep 5
+sudo journalctl -u falco-modern-bpf --since "$START" -o cat --no-pager > /tmp/falco.log
+grep -oE 'DSL [A-Za-z/ -]+' /tmp/falco.log | sort | uniq -c | sort -rn
+sed -n '1,60p' defense/detection/falco-rules.yaml    # đọc condition/output/priority từng luật
+```
+
+Đối chiếu bảng đếm với dự đoán của bạn. Mục tiêu 6C: **mỗi bước trong container kích hoạt ≥1 luật**. Đọc kỹ luật `DSL Raw Disk Device Opened In Container` — vì sao nó bắt theo *tên thiết bị* `/dev/sd*` chứ không theo tên tệp?
+
+### Giai đoạn 3 — Detection engineering: tự tìm điểm mù
+
+#### Bước 8 — Tắt luật raw-disk → thấy `debugfs` lọt lưới → bật lại
+
+Đây là phần "đắt" nhất để kể trên slide. Tạm **comment** luật raw-disk trong `/etc/falco/rules.d/dsl-lab-rules.yaml` (thêm `#`), restart Falco, rồi bắn lại riêng bước `debugfs`:
+
+```bash
+sudo sed -i 's/^- rule: DSL Raw Disk/#- rule: DSL Raw Disk/' /etc/falco/rules.d/dsl-lab-rules.yaml   # (hoặc sửa tay)
+sudo systemctl restart falco-modern-bpf
+docker exec dsl-privileged sh -c 'debugfs -R "cat /root/HOST_PROOF.txt" /dev/sda1 >/dev/null 2>&1'
+sudo journalctl -u falco-modern-bpf -n 15 -o cat --no-pager | grep -i 'sensitive\|raw disk' || echo "(không có cảnh báo nào cho debugfs!)"
+```
+
+Đoán trước: khi tắt luật raw-disk, liệu luật `Sensitive Host File Read` (theo tên tệp) có bắt được không? Kết quả: **không** — vì `debugfs` mở *thiết bị đĩa*, không hề gọi `open` theo tên `HOST_PROOF.txt`. Nhớ hình ảnh ở phần A: kẻ trộm không mở phong bì ghi tên `HOST_PROOF.txt`, mà tháo luôn mặt đĩa cứng ra đọc từng rãnh từ — ở tầng syscall, kernel chỉ thấy thao tác mở `/dev/sda1`, nên luật canh theo *tên tệp* nhìn không ra. Giờ bật lại luật và xác nhận nó nổ trở lại:
+
+```bash
+sudo sed -i 's/^#- rule: DSL Raw Disk/- rule: DSL Raw Disk/' /etc/falco/rules.d/dsl-lab-rules.yaml
+sudo systemctl restart falco-modern-bpf
+```
+
+Bạn vừa tự tay đi hết vòng **"tìm điểm mù → hiểu vì sao luật cũ bỏ sót → viết/bật luật theo hành vi"** — đúng quy trình detection engineering.
+
+<figure class="diagram">
+<svg viewBox="0 0 822 344" role="img" aria-label="Sơ đồ: Falco nghe dòng syscall ở kernel qua eBPF. Khi container dùng debugfs đọc /dev/sda1, kernel chỉ thấy syscall mở block device chứ không thấy tên HOST_PROOF.txt. Luật canh theo tên file bỏ sót, còn luật canh theo hành động mở thiết bị /dev/sd* thì bắt được." xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;font-family:inherit">
+  <defs>
+    <marker id="f_ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="currentColor"/></marker>
+    <marker id="f_ahr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#dc2626"/></marker>
+    <marker id="f_ahg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#16a34a"/></marker>
+  </defs>
+  <!-- container -->
+  <rect x="286" y="16" width="250" height="54" rx="8" fill="none" stroke="currentColor" stroke-width="1.5"/>
+  <text x="411" y="40" text-anchor="middle" font-size="12">Container (hành vi tấn công)</text>
+  <text x="411" y="58" text-anchor="middle" font-size="10.5" opacity="0.75">debugfs đọc /dev/sda1</text>
+  <path d="M411 70 L411 112" fill="none" stroke="currentColor" stroke-width="1.5" marker-end="url(#f_ah)"/>
+  <text x="421" y="94" font-size="10" opacity="0.72">syscall: open(/dev/sda1) — KHÔNG có tên "HOST_PROOF.txt"</text>
+  <!-- kernel bar -->
+  <rect x="86" y="114" width="650" height="46" rx="8" fill="none" stroke="currentColor" stroke-width="1.6"/>
+  <text x="411" y="142" text-anchor="middle" font-size="12">Kernel — "cửa hải quan" mà MỌI syscall phải đi qua</text>
+  <path d="M411 160 L411 196" fill="none" stroke="currentColor" stroke-width="1.5" marker-end="url(#f_ah)"/>
+  <!-- falco -->
+  <rect x="300" y="198" width="222" height="50" rx="8" fill="none" stroke="currentColor" stroke-width="1.6"/>
+  <text x="411" y="220" text-anchor="middle" font-size="12">Falco (eBPF)</text>
+  <text x="411" y="238" text-anchor="middle" font-size="10.5" opacity="0.75">nghe dòng syscall, so với bộ luật</text>
+  <!-- two rule strategies -->
+  <path d="M372 248 L236 288" fill="none" stroke="#dc2626" stroke-width="1.7" marker-end="url(#f_ahr)"/>
+  <path d="M450 248 L588 288" fill="none" stroke="#16a34a" stroke-width="1.7" marker-end="url(#f_ahg)"/>
+  <rect x="34" y="288" width="372" height="52" rx="8" fill="none" stroke="#dc2626" stroke-width="1.6"/>
+  <text x="50" y="310" font-size="11">Luật canh <tspan font-weight="600">TÊN FILE</tspan> (HOST_PROOF.txt)</text>
+  <text x="50" y="328" font-size="10.5" fill="#dc2626">✗ bỏ sót — kernel chỉ thấy /dev/sda1</text>
+  <rect x="416" y="288" width="372" height="52" rx="8" fill="none" stroke="#16a34a" stroke-width="1.6"/>
+  <text x="432" y="310" font-size="11">Luật canh <tspan font-weight="600">HÀNH ĐỘNG</tspan> (mở /dev/sd*)</text>
+  <text x="432" y="328" font-size="10.5" fill="#16a34a">✓ cảnh báo nổ</text>
+</svg>
+<figcaption><strong>Điểm mù và cách vá:</strong> Falco bắt hành vi ở tầng syscall của kernel, không phải bên trong container. Vì <code>debugfs</code> mở thẳng <code>/dev/sda1</code>, kernel không bao giờ thấy cái tên <code>HOST_PROOF.txt</code> — luật canh theo tên file trượt sạch. Bài học detection engineering: canh <em>hành động</em> (mở thiết bị đĩa thô) thay vì canh <em>tên</em>.</figcaption>
+</figure>
+
+### Giai đoạn 4 — Đo phòng thủ: chạy lại chuỗi trên bản hardened (before/after)
+
+#### Bước 9 — Chạy cùng chuỗi trên `hardened` và đặt 2 kết quả cạnh nhau
+
+Ứng dụng bản `hardened` **vẫn giữ nguyên** lỗi command-injection. Đoán: RCE còn chạy không? Nếu không, thuộc tính nào của image đã chặn?
 
 ```bash
 ./scripts/run-chain.sh hardened
 cat evidence/run-hardened-*/SUMMARY.md
-cat evidence/run-vulnerable-*/SUMMARY.md   # so cạnh nhau
+cat evidence/run-vulnerable-*/SUMMARY.md     # so cạnh nhau
 ```
 
-Khi đặt hai file `SUMMARY.md` sát nhau, bạn sẽ thấy bức tranh đảo chiều hoàn toàn: ở bản `hardened`, từng bước tấn công đều dừng lại với kết luận thất bại kèm theo **lý do kỹ thuật** rất rõ ràng (chẳng hạn `"distroless: no /bin/sh"`, `"network isolation"`, hay `"POST=0 → 403"`).
+Bạn sẽ thấy mỗi bước ở bản hardened đều bị chặn kèm **lý do kỹ thuật**: `"distroless: no /bin/sh"`, `"network isolation"`, `"POST=0 → 403"`. Chuỗi bị chặn dù chưa vá dòng mã nào — nhờ 3 lớp độc lập:
+1. **Image (distroless):** gọi `/bin/sh` để chạy lệnh chèn → thất bại vì không có shell.
+2. **Quyền & runtime:** `cap=0`, `uid≠0`, `rootfs ro`, seccomp bật → chặn leo thang.
+3. **Socket & mạng:** app không gắn `docker.sock`; proxy bị cô lập mạng `internal` **và** allow-list chặn `POST` (→ 403).
 
-Tại sao chưa vá code mà kẻ tấn công lại bó tay toàn tập? Hãy hình dung thân một con tàu lớn được chia thành nhiều khoang kín nước độc lập: dù vỏ tàu bên ngoài có bị thủng một lỗ, nước cũng không thể tràn sang nhấn chìm cả con tàu. Hardening không vá lỗi logic của ứng dụng, nhưng nó **thu nhỏ bán kính sát thương** (*blast radius*) theo ba lớp phòng thủ nối tiếp nhau:
-1. **Lớp Image (`distroless`):** Lỗi `command-injection` vẫn xảy ra trong ứng dụng, nhưng khi đoạn mã lỗi cố gọi `/bin/sh` để chạy lệnh của hacker thì... bên trong image `distroless` **làm gì có `/bin/sh`** nào tồn tại! Giống như kẻ trộm thò tay qua khe cửa để gạt chốt nhưng bên trong cánh cửa trơn nhẵn không có chốt — đòn RCE lập tức bị vô hiệu hóa.
-2. **Lớp Quyền hạn & Runtime:** Giả sử bằng cách thần kỳ nào đó kẻ tấn công không cần shell mà vẫn ép tiến trình chạy được mã độc trực tiếp trong bộ nhớ. Lúc ấy hắn cũng rơi vào một căn phòng trống trơn: không có bất kỳ capability nào (`cap=0`), chỉ là người dùng thường (`uid≠0`), và hệ thống tệp gốc bị khóa cứng chỉ-đọc (`rootfs ro`) — mọi nỗ lực leo thang đặc quyền trên máy chủ đều đụng tường.
-3. **Lớp Socket & Mạng:** Giả sử hắn vẫn cố vươn tay tìm đường gọi Docker API để nhảy ra ngoài (pivot). Không hề có file `docker.sock` nào được gắn vào trong, còn chiếc socket proxy thì vừa bị **cô lập ở mạng riêng**, vừa đặt bộ lọc **allow-list** chặn mọi thao tác tạo mới — đường tẩu thoát cuối cùng cũng bị cắt đứt.
+```bash
+sed -n '1,40p' lab/compose/hardened.yml       # tìm từng dòng tạo nên 3 lớp
+```
 
-Ba lớp khiên này đứng hoàn toàn độc lập với nhau; lỡ một lớp bị xuyên thủng thì kẻ tấn công vẫn mắc kẹt trước hai lớp còn lại.
+#### Bước 10 — Gỡ đúng MỘT lớp để chứng minh phòng thủ nhiều tầng
 
-Để hiểu rõ những tấm khiên ấy được khai báo ngắn gọn thế nào trong thực tế, bạn hãy mở file `lab/compose/hardened.yml` và tự chỉ tay vào từng dòng cấu hình tạo nên ba lớp phòng thủ vừa nêu. Sau đó, hãy mở tiếp `scripts/run-chain.sh` tìm đọc nhánh `hardened`: để ý cách kịch bản *chứng minh* rạch ròi cả hai vế — vừa chứng minh "từ mạng của app không thể nào chạm tới proxy", vừa chứng minh "kể cả chạm tới mà gửi lệnh `POST` tạo container cũng bị chặn bằng mã lỗi `403`" thông qua cặp dấu hiệu `PROXY_REACHABLE` và `PROXY_ISOLATED`.
+Mở `lab/compose/hardened.yml`, tạm đổi image web về `vuln-web` (để có lại `/bin/sh`) nhưng **giữ** `cap_drop` + user non-root. Đoán: bước nào chạy lại được, chuỗi dừng ở đâu?
 
-Nếu muốn cảm nhận rõ sức mạnh của phòng thủ nhiều lớp, bạn hãy thử làm một phép thử nhỏ: mở `lab/compose/hardened.yml`, tạm thời gỡ bỏ **đúng một** lớp duy nhất (ví dụ đổi image của web quay về `vuln-web` để trả lại `/bin/sh` cho hacker, nhưng vẫn giữ nguyên `cap_drop` và user `non-root`). Hãy đoán xem bước tấn công nào sẽ "sống lại" và nó sẽ gục ngã ở bước kế tiếp nào, rồi chạy thử để kiểm chứng! (Thử xong nhớ trả lại cấu hình `hardened.yml` như cũ nhé). Chính trải nghiệm nhỏ này sẽ giúp bạn tự tin trả lời hội đồng khi bị hỏi xoáy: *"Nếu ngay bước đầu distroless đã chặn mất RCE rồi, làm sao nhóm biết mấy lớp phía sau thật sự có tác dụng?"*
+```bash
+# sửa hardened.yml (image: docker-sec-lab/vuln-web:latest cho service web), rồi:
+( cd lab/compose && docker compose -f hardened.yml up -d )
+./scripts/run-chain.sh hardened ; cat evidence/run-hardened-*/SUMMARY.md | tail -8
+# XONG NHỚ khôi phục hardened.yml về distroless!
+```
 
-Cuối bước này, hãy thử nhẩm lại ba câu hỏi tự kiểm: *Vì sao cùng một lỗ hổng code mà đòn RCE lại chết đứng? Ba lớp phòng thủ độc lập ở đây là gì? Và nếu kẻ tấn công phá được một lớp thì đã đủ sức chiếm quyền máy chủ chưa?*
+Kết quả này trả lời được câu phản biện "nếu distroless đã chặn RCE rồi thì sao biết các lớp sau có tác dụng?".
 
-### Bước 4 — Chấm điểm daemon bằng CIS docker-bench (nhẹ nhàng khép lại phần lab)
+### Giai đoạn 5 — Chấm điểm chuẩn CIS
 
-Sau khi đã chứng minh thực lực phòng thủ bằng chính đòn đánh thật, chúng ta sẽ chạy thêm công cụ kiểm toán cấu hình theo chuẩn CIS để có một bảng điểm khách quan, đúng chuẩn ngôn ngữ của giới bảo mật doanh nghiệp. Trước khi bấm Enter, bạn hãy thử đoán nhanh trong đầu 2 mục cảnh báo `WARN` mà bạn nghĩ một máy ảo lab thông thường dễ bị nhắc nhở nhất:
+#### Bước 11 — docker-bench-security
+
+Đoán trước 2 mục dễ `WARN` nhất trên một VM thực hành:
 
 ```bash
 sudo bash defense/hardening/docker-bench/docker-bench-security.sh 2>/dev/null | tee /tmp/bench.txt | grep -E '^\[(WARN|PASS|INFO)\]' | head -40
 ```
 
-Lướt qua 40 dòng kết quả đầu tiên với các nhãn `[PASS]`, `[WARN]` và `[INFO]`, bạn hãy để ý xem những hạng mục nào đã chuyển sang xanh (`PASS`) nhờ cấu hình của stack `hardened`, và những mục `WARN` nào ở tầng hệ điều hành / Docker daemon vẫn còn bỏ ngỏ mà ngoài đời thực bạn hoàn toàn có thể tinh chỉnh tiếp được.
+Để ý mục nào `PASS` nhờ stack `hardened`, mục `WARN` nào ở tầng host/daemon còn phải xử lý. Nhớ: docker-bench là *checklist cấu hình*, bổ sung cho — chứ không thay — bằng chứng chạy lại chuỗi tấn công.
+
+> **Tự kiểm trước khi qua phần sau:** nói trôi chảy 3 ý — *Falco dựa vào dữ liệu gì ngoài tên tệp để cảnh báo · vì sao luật theo tên tệp bỏ sót `debugfs` và `condition` nào vá được · phân biệt "phát hiện" vs "ngăn chặn", và vì sao đặt before/after cạnh docker-bench thuyết phục hơn*. Nói mạch lạc là bạn đã làm chủ phần cốt lõi.
 
 ---
 
 ## ⚠️ Bẫy thường gặp
 
-Trong lúc làm lab cũng như khi đứng thuyết trình trước hội đồng, rất nhiều bạn hay vấp phải 6 nhầm lẫn kinh điển dưới đây — bạn lưu ý trước để tránh mất điểm đáng tiếc nhé:
+Trong lúc làm lab cũng như khi đứng thuyết trình trước hội đồng, các bạn thường gặp 6 nhầm lẫn dưới đây — bạn lưu ý trước để tránh mất điểm đáng tiếc nhé:
 
-- **Đánh đồng chuyện "Falco thấy" với "Falco chặn":** Ở chế độ mặc định, Falco giống như chiếc chuông báo trộm chứ không phải cửa cuốn tự sập — nó chỉ *ghi nhận và báo động*, hoàn toàn không chặn lệnh hay giết tiến trình độc hại. Khi viết báo cáo hay trả lời câu hỏi, hãy dùng chuẩn từ **"phát hiện"**, đừng lỡ lời nói Falco "ngăn chặn" đòn tấn công.
-- **Kiểm tra cú pháp (validate) lẻ một file luật rồi hoang mang vì lỗi `"undefined macro"`:** Nếu bạn chỉ đưa mỗi file luật riêng của nhóm cho Falco kiểm tra, nó sẽ báo lỗi không hiểu các macro nền như `container` hay `spawned_process`. Hãy luôn kẹp cả bộ luật gốc đi trước trong cùng một câu lệnh: `sudo falco --validate /etc/falco/falco_rules.yaml --validate /etc/falco/rules.d/dsl-lab-rules.yaml`.
-- **Cố viết luật soi tên file để bắt container escape:** Như màn vượt rào của `debugfs` đã chỉ rõ, các kỹ thuật đọc thẳng thiết bị thô sẽ lách qua mọi luật canh tên file nhạy cảm. Tư duy viết luật bền vững là bắt **hành động bất thường** (như container tự ý mở thiết bị đĩa cứng), chứ không chỉ canh cái tên tệp tin.
-- **Vội vàng khẳng định "coverage 100% đảm bảo tuyệt đối" chỉ dựa vào bảng đếm alert:** Số lượng cảnh báo thu được có thể xê dịch nhẹ giữa các lần chạy tùy nhịp độ xử lý của kernel và bộ đệm sự kiện. Cách diễn đạt trung thực, chuẩn mực nhất là: *"Mọi bước tấn công trong container đều kích hoạt ≥1 alert trong các lần chạy thực nghiệm của nhóm"*, đừng hứa hẹn kiểu "đảm bảo bắt 100%".
-- **Ngộ nhận rằng dùng `distroless` là đã vá xong lỗ hổng ứng dụng:** Hoàn toàn không phải! Lỗ hổng `command-injection` vẫn nằm nguyên trong code của app; `distroless` chỉ cất hết `/bin/sh` và công cụ hệ thống đi khiến kẻ tấn công không có bàn đạp để khai thác lỗ hổng ấy thành shell mà thôi.
-- **Xem bảng điểm `docker-bench` là bằng chứng phòng thủ duy nhất:** `docker-bench` thực chất là bài kiểm tra đối chiếu cấu hình (checklist), không phải phép thử tấn công thực chiến. Nó rất hữu ích làm thước đo tham chiếu, nhưng luôn phải đặt đi đôi với bằng chứng chạy-lại (`before/after`) chuỗi exploit thật.
+- **Đánh đồng chuyện "Falco thấy" với "Falco chặn":** Ở chế độ mặc định, Falco hoạt động như chuông báo trộm. Nó chỉ *ghi nhận sự kiện và phát cảnh báo*, không tự chặn lệnh hay dừng tiến trình độc hại. Khi viết báo cáo hay trả lời câu hỏi, hãy dùng đúng từ **"phát hiện"**, tránh nói rằng Falco "ngăn chặn" đòn tấn công.
+- **Chỉ kiểm tra cú pháp (validate) của một tệp luật rồi gặp lỗi `"undefined macro"`:** Nếu bạn chỉ đưa mỗi tệp luật riêng của nhóm cho Falco kiểm tra, Falco sẽ không tìm thấy định nghĩa của các macro cơ bản như `container` hay `spawned_process`. Hãy đưa cả hai tệp vào cùng một câu lệnh, đặt bộ luật gốc trước tệp luật của nhóm: `sudo falco --validate /etc/falco/falco_rules.yaml --validate /etc/falco/rules.d/dsl-lab-rules.yaml`.
+- **Chỉ dựa vào tên tệp để phát hiện hành vi thoát container:** Như bạn đã thấy với `debugfs`, các luật chỉ theo dõi tên tệp nhạy cảm sẽ bỏ sót thao tác đọc trực tiếp từ thiết bị khối. Để luật phát hiện được nhiều trường hợp hơn, hãy theo dõi cả **hành động bất thường** (chẳng hạn container tự ý mở thiết bị đĩa cứng) bên cạnh tên tệp.
+- **Vội vàng khẳng định "coverage 100% đảm bảo tuyệt đối" chỉ dựa vào bảng đếm số cảnh báo:** Số lượng cảnh báo thu được có thể chênh lệch đôi chút giữa các lần chạy tùy nhịp độ xử lý của kernel và bộ đệm sự kiện. Cách diễn đạt trung thực, chuẩn mực nhất là: *"Mọi bước tấn công trong container đều kích hoạt ≥1 alert trong các lần chạy thực nghiệm của nhóm"*, tránh khẳng định "đảm bảo phát hiện 100%".
+- **Ngộ nhận rằng dùng `distroless` là đã vá xong lỗ hổng ứng dụng:** Lỗ hổng `command-injection` vẫn còn nguyên trong mã nguồn ứng dụng. Image `distroless` trong lab không chứa `/bin/sh` và các công cụ hệ thống nên kẻ tấn công không thể mở shell theo cách vừa thử.
+- **Xem bảng điểm `docker-bench` là bằng chứng phòng thủ duy nhất:** `docker-bench` thực chất là bài kiểm tra đối chiếu cấu hình (checklist), không phải phép thử bằng một chuỗi tấn công thực tế. Nó rất hữu ích làm thước đo tham chiếu, nhưng bạn vẫn cần đưa ra kết quả chạy đối chiếu trước và sau khi gia cố (`before/after`) với cùng một chuỗi khai thác.
 
 ---
 
 ## C. Câu hỏi suy ngẫm (trả lời bằng lời của mình)
 
-Khi đã chạy xong toàn bộ thực nghiệm trên máy, bạn hãy gập terminal lại và thử tự trả lời 6 câu hỏi dưới đây bằng ngôn ngữ tự nhiên của chính mình — đây cũng chính là những câu hỏi mà giảng viên hay hỏi xoáy nhất trong buổi bảo vệ:
+Khi đã chạy xong toàn bộ thực nghiệm trên máy, bạn hãy tạm ẩn cửa sổ terminal và thử tự trả lời 6 câu hỏi dưới đây bằng ngôn ngữ tự nhiên của chính mình — đây cũng chính là những câu hỏi mà giảng viên thường đặt ra trong buổi bảo vệ:
 
-1. Đi dọc theo từng bước của chuỗi tấn công, những luật nào (do nhóm tự viết hay có sẵn của Falco) đã lên tiếng? Nhìn tổng thể bức tranh phát hiện, khúc nào lưới canh gác của nhóm đang rất dày và khúc nào còn mỏng?
-2. Hãy kể lại thật gãy gọn cơ chế "tàng hình" của đòn `debugfs`: ở tầng `syscall`, Falco thực chất nhìn thấy những gì, vì sao một luật soi đường dẫn file lại bó tay, và chính xác dòng `condition` nào đã vá kín kẽ hở đó?
-3. Giữa *phát hiện* và *ngăn chặn* đối với kịch bản thoát container qua `docker.sock`: giả sử bị buộc chỉ được chọn đầu tư vào một thứ duy nhất, bạn sẽ chọn bên nào và vì sao? Liệu câu trả lời của đội Ứng cứu sự cố (SOC/IR) có khác với góc nhìn của đội Kỹ sư nền tảng (Platform Team) không?
-4. Ứng dụng web ở stack `hardened` vẫn mang trong mình **đúng** lỗi `command-injection` đó nhưng đòn RCE lại bị bẻ gãy hoàn toàn. Thuộc tính nào đã tạo nên khác biệt ấy, và điều này dạy chúng ta bài học gì giữa chuyện *"vá lỗi phần mềm"* với chuyện *"thu nhỏ bán kính sát thương"*?
-5. Chiếc socket proxy ở bản `hardened` vừa (a) bị cách ly mạng khiến container ứng dụng không chạm tới được, lại vừa (b) từ chối mọi yêu cầu `POST`. Tại sao chúng ta lại phải khóa *cả hai* chốt này cùng lúc — mỗi chốt đang đỡ cho kịch bản rủi ro nào mà chốt kia không gánh thay được?
-6. Một bên là bảng điểm chuẩn hóa của `docker-bench`, một bên là kết quả bắn lại chuỗi exploit thực tế (`before/after`). Theo bạn, bằng chứng nào có sức thuyết phục mạnh hơn, và vì sao đem trình bày *cả hai cạnh nhau* lại tạo ra hiệu ứng tốt nhất?
+1. Đi dọc theo từng bước của chuỗi tấn công, những luật nào (do nhóm tự viết hay có sẵn của Falco) đã phát cảnh báo? Khi xem lại toàn bộ chuỗi, bạn thấy bước nào đã được theo dõi đầy đủ và bước nào còn ít dấu hiệu để phát hiện?
+2. Hãy kể lại thật gãy gọn lý do hành vi của `debugfs` bị bỏ sót: ở tầng `syscall`, Falco thực chất nhìn thấy những gì, vì sao luật chỉ kiểm tra đường dẫn tệp lại không phát hiện được, và chính xác dòng `condition` nào đã giúp phát hiện hành vi này?
+3. Giữa *phát hiện* và *ngăn chặn* đối với kịch bản thoát container qua `docker.sock`: nếu chỉ có thể đầu tư cho một trong hai biện pháp, bạn sẽ chọn biện pháp nào và vì sao? Liệu câu trả lời của đội Ứng cứu sự cố (SOC/IR) có khác với góc nhìn của đội Kỹ sư nền tảng (Platform Team) không?
+4. Ứng dụng web ở stack `hardened` vẫn có **đúng** lỗi `command-injection` đó nhưng cách khai thác RCE vừa thử lại bị chặn. Thuộc tính nào đã tạo nên khác biệt ấy, và qua đó bạn phân biệt thế nào giữa việc *"vá lỗi phần mềm"* và việc *"giới hạn phạm vi ảnh hưởng của lỗi"*?
+5. Socket proxy ở bản `hardened` vừa (a) được cô lập trên mạng riêng khiến container ứng dụng không kết nối được, vừa (b) từ chối mọi yêu cầu `POST`. Tại sao cần áp dụng *cả hai* biện pháp cùng lúc? Mỗi biện pháp xử lý tình huống rủi ro nào mà biện pháp còn lại chưa giải quyết được?
+6. Một bên là bảng điểm chuẩn hóa của `docker-bench`, một bên là kết quả chạy lại cùng một chuỗi khai thác trước và sau khi gia cố (`before/after`). Theo bạn, bằng chứng nào có sức thuyết phục mạnh hơn, và vì sao đặt *cả hai cạnh nhau* lại giúp người đọc đánh giá đầy đủ hơn hiệu quả phòng thủ?
 
 ---
 
-## 🎯 Thử thách tự-giải (không có lời giải sẵn — chỉ gợi ý)
+## 🎯 Thử thách tự giải (không có lời giải sẵn — chỉ gợi ý)
 
-Nếu bạn đã làm chủ hoàn toàn các bước trên và muốn có thêm điểm nhấn đột phá cho phần trình bày của riêng mình, hãy thử sức với hai bài toán mở dưới đây. Sẽ không có đáp án chép sẵn đâu — nhưng cảm giác tự mình giải được sẽ cực kỳ đã!
+Nếu đã nắm chắc các bước trên và muốn có thêm ví dụ do chính mình thực hiện để đưa vào bài thuyết trình, bạn hãy thử sức với hai bài toán mở dưới đây. Hai bài này chỉ có gợi ý để bạn tự tìm lời giải. Cảm giác tự kiểm chứng được dự đoán của mình rất thú vị đấy!
 
-**Thử thách 1 — Tự đóng vai Red Team đánh vào bộ luật của chính mình.**
-Bộ luật hiện tại bắt rất trọn vẹn kịch bản chuẩn trong lab, nhưng ngoài đời không có bộ luật nào là hoàn hảo. Bạn hãy thử thực hiện **một** kỹ thuật chiếm quyền máy chủ mà bộ luật hiện tại **KHÔNG** hề báo động (tự tìm ra một "điểm mù" — *blind spot*). Sau đó, hãy viết luật mới để vá điểm mù ấy và chứng minh Falco giờ đã tóm gọn nó.
-- *Gợi ý:* Bạn có thể thử hướng dùng `nsenter` kết hợp `--pid=host` (như ở Thử thách WS3), hoặc kỹ thuật ghi đè vào `/proc/sys/kernel/core_pattern`, hoặc mở một dạng shell không gắn `tty`. Hãy quan sát xem những `syscall` sinh ra lúc đó có lọt qua kẽ hở của các luật hiện có không.
-- *Tự kiểm:* Trước khi thêm luật — bước tấn công đó nổ đúng `0` alert; sau khi nạp luật mới — nổ `≥1` alert. Vậy là bạn đã có thêm cặp câu chuyện "né → vá" thứ hai do chính tay mình khám phá!
+**Thử thách 1 — Đóng vai Red Team để kiểm thử bộ luật của chính mình.**
+Bộ luật hiện tại phát hiện đầy đủ các bước trong kịch bản chuẩn trong lab, nhưng trong thực tế không có bộ luật nào là hoàn hảo. Bạn hãy thử thực hiện **một** kỹ thuật chiếm quyền máy chủ mà bộ luật hiện tại **KHÔNG** phát cảnh báo (tự tìm ra một "điểm mù" — *blind spot*). Sau đó, hãy viết luật mới để khắc phục điểm mù ấy và chứng minh rằng Falco đã phát hiện được hành vi vừa thử.
+- *Gợi ý:* Bạn có thể thử hướng dùng `nsenter` kết hợp `--pid=host` (như ở Thử thách WS3), hoặc kỹ thuật ghi đè vào `/proc/sys/kernel/core_pattern`, hoặc mở một dạng shell không gắn `tty`. Hãy quan sát xem những `syscall` sinh ra lúc đó có bị các luật hiện tại bỏ sót không.
+- *Tự kiểm:* Trước khi thêm luật, bước tấn công đó tạo ra đúng `0` cảnh báo. Sau khi nạp luật mới, cùng bước đó tạo ra `≥1` cảnh báo. Vậy là bạn đã có ví dụ thứ hai về quá trình "tìm điểm mù → bổ sung luật" do chính mình thực hiện!
 
-**Thử thách 2 — Biến tiếng chuông cảnh báo thành hành động đáp trả tự động.**
-Thay vì chỉ để Falco ghi dòng chữ cảnh báo nằm yên trong file log, bạn hãy thử nối một alert nguy hiểm (chẳng hạn hành vi mở `docker.sock` từ trong container) tới một phản ứng tự động — như ghi ra file cảnh báo khẩn, bắn tín hiệu webhook, hoặc tự động dừng ngay container vi phạm — thông qua `falcosidekick` hoặc cơ chế output program.
+**Thử thách 2 — Thiết lập phản ứng tự động khi Falco phát cảnh báo.**
+Ngoài việc để Falco ghi cảnh báo vào tệp log, bạn hãy thử thiết lập để một cảnh báo về hành vi nguy hiểm (chẳng hạn hành vi mở `docker.sock` từ trong container) kích hoạt một phản ứng tự động — như ghi cảnh báo khẩn ra tệp, gửi thông báo qua webhook, hoặc tự động dừng ngay container vi phạm — thông qua `falcosidekick` hoặc cơ chế output program.
 - *Gợi ý:* Tìm hiểu cấu hình `program_output` của Falco hoặc dựng `falcosidekick`, rồi kiểm thử bằng cách chạy lại riêng bước khai thác socket.
-- *Tự kiểm:* Đảm bảo hành động phản ứng kích hoạt gọn gàng đúng `1` lần khi alert nổ (tránh bẫy lặp vô hạn!). Đừng quên viết thêm 2 câu bàn luận sắc sảo về con dao hai lưỡi của tự động hóa: rủi ro *false positive* (báo động nhầm) ngoài đời thực có thể vô tình giết nhầm `workload` quan trọng đang phục vụ khách hàng ra sao.
+- *Tự kiểm:* Hãy kiểm tra xem mỗi cảnh báo có kích hoạt phản ứng đúng `1` lần hay không (tránh tạo vòng lặp vô hạn nhé!). Bạn hãy viết thêm 2 câu bàn về cả lợi ích và rủi ro của tự động hóa. Trong thực tế, một *false positive* (cảnh báo nhầm) có thể khiến hệ thống tự động dừng nhầm `workload` quan trọng đang phục vụ khách hàng như thế nào?
 
 ---
 
@@ -167,56 +263,56 @@ Thay vì chỉ để Falco ghi dòng chữ cảnh báo nằm yên trong file log
 
 *Số liệu đo thực tế trên VM lab: Docker 29.10.2, Falco 0.45.x (modern-eBPF), cgroup v2.*
 
-- **Thí nghiệm 6C — độ phủ (coverage) của bộ luật custom trong một lần chạy `vulnerable`** (số đếm có thể lệch nhẹ qua mỗi lần chạy):
+- **Thí nghiệm 6C — độ phủ (coverage) của bộ luật do nhóm viết trong một lần chạy `vulnerable`** (số lần ghi nhận có thể chênh lệch nhẹ giữa các lần chạy):
 
-  | Luật custom | Số lần | Bước nó phủ |
+  | Luật do nhóm viết | Số lần | Bước được phát hiện |
   |---|---:|---|
-  | DSL Shell In Container | 9 | 02 RCE (shell mọc trong `dsl-web`) |
-  | DSL Suspicious Tool In Container | 6 | 03a/03b công cụ recon & escape (`lsblk`, `debugfs`, …) |
-  | DSL Docker Socket Opened In Container | 4 | 04b socket bị mount/mở (`dsl-socket`, `dsl-api`) |
-  | DSL Sensitive Host File Read In Container | 3 | escape API/socket đọc `/host/root/HOST_PROOF.txt` |
-  | **DSL Raw Disk Device Opened In Container** | 2 | 03b `debugfs` đọc `/dev/sda1` (đòn né đã vá) |
-  | DSL Host-Mounting/Privileged Container Launched | 1 | khởi container bind-host |
+  | DSL Shell In Container | 9 | 02 RCE (shell khởi chạy trong `dsl-web`) |
+  | DSL Suspicious Tool In Container | 6 | 03a/03b công cụ thu thập thông tin và thoát container (`lsblk`, `debugfs`, …) |
+  | DSL Docker Socket Opened In Container | 4 | 04b socket được mount hoặc mở (`dsl-socket`, `dsl-api`) |
+  | DSL Sensitive Host File Read In Container | 3 | thoát container qua API/socket và đọc `/host/root/HOST_PROOF.txt` |
+  | **DSL Raw Disk Device Opened In Container** | 2 | 03b `debugfs` đọc `/dev/sda1` (đã bổ sung luật để phát hiện) |
+  | DSL Host-Mounting/Privileged Container Launched | 1 | khởi động container có bind-mount từ host |
 
-  **Các luật built-in có sẵn của Falco cũng đồng thời xác nhận:** `"Debugfs launched in a privileged container"` (×2), `"Detected AWS credentials search activity"` (×1, bắt trúng lệnh `grep` lúc recon đi lùng chuỗi khóa `AKIA…`), và `"Shell … with an attached terminal"` (×1). **Kết luận gọn: mọi bước diễn ra bên trong container đều kích hoạt ≥1 luật custom của nhóm; riêng bước recon đứng từ phía host cũng được một luật built-in bắt gọn.**
+  **Các luật có sẵn (built-in) của Falco cũng ghi nhận những cảnh báo sau:** `"Debugfs launched in a privileged container"` (×2), `"Detected AWS credentials search activity"` (×1, phát hiện lệnh `grep` khi tìm chuỗi khóa `AKIA…`), và `"Shell … with an attached terminal"` (×1). **Như vậy, mỗi bước diễn ra trong container đều kích hoạt ≥1 luật do nhóm viết. Một luật có sẵn của Falco cũng phát hiện bước thu thập thông tin (recon) từ phía host.**
 
-  **Tóm tắt câu chuyện né → vá:** Trước khi bổ sung luật canh đĩa thô, đòn thoát bằng `debugfs` đã **né** thoát hoàn toàn khỏi luật `DSL Sensitive Host File Read` (vốn chỉ canh theo tên file), bởi vì `debugfs` mở trực tiếp thiết bị khối `/dev/sda1` chứ không gọi lệnh mở file thông thường. Sau khi nhóm viết thêm luật **`DSL Raw Disk Device Opened In Container`** (đặt điều kiện bắt hành vi container mở `/dev/sd*|/dev/nvme*|/dev/dm-*|/dev/mapper/*`) đồng thời bổ sung `debugfs` và `dd` vào danh mục công cụ đáng ngờ, đòn đánh này đã bị *chính bộ luật riêng của nhóm* bắt gọn **2 lần** — hoàn toàn chủ động chứ không còn phụ thuộc vào luật built-in nữa.
+  **Cách nhóm tìm ra điểm mù và bổ sung luật:** Trước khi nhóm bổ sung luật theo dõi truy cập trực tiếp vào ổ đĩa, hành vi thoát container bằng `debugfs` đã **lọt qua** luật `DSL Sensitive Host File Read` (vốn chỉ kiểm tra tên tệp), bởi vì `debugfs` mở trực tiếp thiết bị khối `/dev/sda1` chứ không gọi lệnh mở tệp thông thường. Sau khi nhóm viết thêm luật **`DSL Raw Disk Device Opened In Container`** (với điều kiện phát hiện hành vi container mở `/dev/sd*|/dev/nvme*|/dev/dm-*|/dev/mapper/*`) đồng thời bổ sung `debugfs` và `dd` vào danh mục công cụ đáng ngờ, *chính bộ luật riêng của nhóm* đã phát hiện hành vi này **2 lần**. Nhờ vậy, nhóm có thể chủ động phát hiện hành vi này mà không còn phụ thuộc vào luật có sẵn của Falco.
 
-  **Hai lưu ý trung thực về bảng coverage (để khỏi nói quá trên sân khấu):**
-  - Luật `DSL Host-Mounting/Privileged Container Launched` chỉ bắt khi ai đó khởi container bằng **client dòng lệnh** (`docker`/`runc`) có chuỗi `/:/host` hoặc `--privileged` ngay trong cmdline — nên con số "1" ở trên là của kịch bản dùng docker CLI (ví dụ qua `docker.sock`). Còn **chuỗi tấn công chính lại tạo container bind-host thẳng qua Docker API** (không hề gọi lệnh CLI), nên luật này *không* nổ cho chuỗi chính. May là bước đó vẫn bị luật `DSL Sensitive Host File Read` tóm gọn ngay khi container mới đọc `/host/root/HOST_PROOF.txt`. Vì vậy khi thuyết trình, đừng khẳng định luật host-mounting "bắt được mọi kiểu khởi container".
-  - Có thêm một luật nữa *đúng là có nổ* nhưng nhóm để ngoài bảng: `DSL Outbound Docker API Connection` (mức NOTICE) sẽ kêu lên khi container web mở kết nối tới `api-exposed:2375` trong chuỗi chính. Do nó chỉ ở mức NOTICE nên nhóm thống kê riêng; khi chạy thật bạn sẽ thấy nó hiện trong log (số lần tùy mỗi lần chạy).
+  **Hai lưu ý khi đọc bảng độ phủ để trình bày chính xác kết quả trước hội đồng:**
+  - Luật `DSL Host-Mounting/Privileged Container Launched` chỉ phát cảnh báo khi người dùng khởi động container bằng **công cụ dòng lệnh** (`docker`/`runc`) có chuỗi `/:/host` hoặc `--privileged` trong dòng lệnh. Vì vậy, con số "1" ở trên thuộc về kịch bản dùng Docker CLI (ví dụ qua `docker.sock`). Còn **chuỗi tấn công chính lại tạo container có bind-mount từ host trực tiếp qua Docker API** (không hề gọi lệnh CLI), nên luật này *không* phát cảnh báo cho chuỗi chính. Tuy vậy, luật `DSL Sensitive Host File Read` vẫn phát hiện được bước này ngay khi container mới đọc `/host/root/HOST_PROOF.txt`. Vì vậy khi thuyết trình, đừng khẳng định luật host-mounting "phát hiện được mọi cách khởi động container".
+  - Còn một luật *đã phát cảnh báo* nhưng nhóm không đưa vào bảng. Luật `DSL Outbound Docker API Connection` (mức NOTICE) được kích hoạt khi container web mở kết nối tới `api-exposed:2375` trong chuỗi chính. Vì cảnh báo này ở mức NOTICE nên nhóm thống kê riêng. Bạn vẫn sẽ thấy cảnh báo trong log khi thực hành (số lần xuất hiện tùy từng lần chạy).
 
-- **Chạy-lại before/after (cùng một chuỗi tấn công, đặt lên stack `hardened`):**
+- **Chạy đối chiếu trước và sau khi gia cố (chạy lại cùng một chuỗi tấn công trên stack `hardened`):**
 
   | Bước | Vulnerable | Hardened |
   |---|---|---|
-  | Image recon | lộ secret; ~1550 HIGH CVE (Trivy) | **không secret**; CVE ít hơn nhiều |
-  | RCE app | `uid=0` (shell chạy) | **DENIED** — distroless không `/bin/sh`; `docker exec /bin/sh` cũng fail, nhưng `/healthz` vẫn trả lời (app sống, injection trơ) |
-  | Enum quyền | `CapEff`=mọi caps, thấy `/dev/sda` host | **least privilege** — `CapEff=0000000000000000`, uid 1000, Seccomp bật, NoNewPrivs=1, root fs `ro`, **không thấy block device host** |
-  | Escape socket/API | docker.sock + 2375 → root host | proxy **không chạm được từ mạng app** (internal `proxynet`) **và** `POST /containers/create` → **403** (allow-list `POST=0`) |
+  | Image recon | lộ thông tin bí mật (secret), ~1550 HIGH CVE (Trivy) | **không lộ secret**, số CVE ít hơn nhiều |
+  | RCE trong ứng dụng | `uid=0` (shell chạy) | **DENIED** — distroless không có `/bin/sh`, `docker exec /bin/sh` cũng thất bại nhưng `/healthz` vẫn phản hồi (ứng dụng vẫn chạy, lệnh chèn vào không thực thi được) |
+  | Kiểm tra quyền | `CapEff`=tất cả capability, thấy `/dev/sda` của host | **least privilege** — `CapEff=0000000000000000`, uid 1000, Seccomp bật, NoNewPrivs=1, root fs `ro`, **không thấy thiết bị khối của host** |
+  | Escape socket/API | docker.sock + 2375 → quyền root trên host | proxy **không truy cập được từ mạng của ứng dụng** (internal `proxynet`) **và** `POST /containers/create` → **403** (allow-list `POST=0`) |
 
-  **Cách đọc và bình luận bảng này:** Ứng dụng chạy trên bản `hardened` *vẫn còn nguyên lỗi trong code* (cùng lỗ hổng injection đó), nhưng phòng thủ vẫn chiến thắng thuyết phục nhờ **gỡ bỏ shell để kẻ tấn công không còn chỗ thực thi lệnh, gỡ bỏ đặc quyền để chặn đường leo thang, và gỡ bỏ socket thô để khóa chặt bàn đạp pivot**. Tư duy *"thu nhỏ bán kính sát thương theo từng lớp"* chính là luận điểm xương sống của toàn bộ phần phòng thủ.
+  **Cách đọc và bình luận bảng này:** Ứng dụng chạy trên bản `hardened` *vẫn còn nguyên lỗi trong mã nguồn* (cùng lỗ hổng injection đó), nhưng chuỗi tấn công bị chặn nhờ ba biện pháp: **loại bỏ shell để lệnh chèn vào không thực thi được, thu hồi đặc quyền để ngăn leo thang và không gắn trực tiếp socket để chặn đường truy cập sang host (pivot)**. Ý tưởng *"giới hạn phạm vi ảnh hưởng của lỗi ở từng lớp"* là luận điểm xuyên suốt phần phòng thủ của nhóm.
 
-- **Kết quả chấm điểm `docker-bench`:** Trên stack `hardened`, bạn có thể kỳ vọng `PASS` ở phần lớn các hạng mục kiểm tra tầng runtime, và còn lại một số cảnh báo `WARN` ở tầng host hoặc daemon chưa can thiệp tới (ví dụ cấu hình auditing hệ thống, `live-restore`, hay `userns-remap` trừ phi bạn đã áp thêm cấu hình `daemon-hardened.json`). Hãy sử dụng bảng điểm này như một thước đo chuẩn ngành đáng tin cậy để củng cố lập luận, chứ không xem nó là bằng chứng duy nhất.
+- **Kết quả chấm điểm `docker-bench`:** Trên stack `hardened`, bạn có thể kỳ vọng `PASS` ở phần lớn các hạng mục kiểm tra tầng runtime, và còn lại một số cảnh báo `WARN` ở tầng host hoặc daemon mà nhóm chưa điều chỉnh (ví dụ cấu hình auditing hệ thống, `live-restore`, hay `userns-remap` nếu bạn chưa áp dụng thêm cấu hình `daemon-hardened.json`). Hãy sử dụng bảng điểm này như một thước đo chuẩn ngành đáng tin cậy để củng cố lập luận, chứ không xem nó là bằng chứng duy nhất.
 
-> **Ghi chú trung thực:** Độ phủ cảnh báo của Falco (coverage) **không đồng nghĩa** với việc Falco *ngăn chặn* được cuộc tấn công. Falco làm nhiệm vụ báo động; ở cấu hình mặc định nó không chặn hành vi. Số đếm từng luật cũng có thể xê dịch nhẹ tùy lần chạy và tùy phiên bản kernel. Khi viết báo cáo hay thuyết trình, hãy trình bày chuẩn xác là *"mọi bước đều kích hoạt ≥1 alert trong các lần chạy thực nghiệm của mình"*, tuyệt đối không tuyên bố *"đảm bảo phát hiện 100%"*.
+> **Lưu ý khi trình bày kết quả:** Độ phủ cảnh báo của Falco (coverage) **không đồng nghĩa** với việc Falco *ngăn chặn* được cuộc tấn công. Falco làm nhiệm vụ phát cảnh báo. Ở cấu hình mặc định, Falco không chặn hành vi. Số lần mỗi luật được kích hoạt cũng có thể chênh lệch nhẹ tùy lần chạy và tùy phiên bản kernel. Khi viết báo cáo hay thuyết trình, hãy trình bày chuẩn xác là *"mọi bước đều kích hoạt ≥1 alert trong các lần chạy thực nghiệm của mình"*, tuyệt đối không tuyên bố *"đảm bảo phát hiện 100%"*.
 
 ---
 
 ## E. Nâng cao (tùy chọn)
 
-Nếu bạn vẫn còn dư thời gian và muốn đào sâu thêm để lấy điểm cộng ấn tượng với hội đồng:
+Nếu còn thời gian và muốn tìm hiểu sâu hơn để có thêm điểm nhấn khi trình bày trước hội đồng:
 
-- Thử áp dụng cấu hình cứng hóa cho chính Docker daemon trong `provision/daemon-hardened.json` (kích hoạt `userns-remap`), sau đó chạy chấm lại `docker-bench` để định lượng xem điểm số cải thiện thêm bao nhiêu mục.
-- Tự tay sinh một **seccomp profile siết chặt** đo ni đóng giày cho ứng dụng (xem hướng dẫn chi tiết trong `defense/hardening/README.md`) và demo trực tiếp cảnh nó chặn đứng một `syscall` mà ngay cả profile mặc định của Docker vẫn đang cho phép lọt qua.
+- Thử áp dụng cấu hình gia cố cho chính Docker daemon trong `provision/daemon-hardened.json` (kích hoạt `userns-remap`), sau đó chạy lại `docker-bench` để xem có thêm bao nhiêu mục đạt yêu cầu và điểm số cải thiện được bao nhiêu.
+- Tự tạo một **seccomp profile có giới hạn chặt chẽ hơn** phù hợp với nhu cầu của ứng dụng (xem hướng dẫn chi tiết trong `defense/hardening/README.md`) và minh họa trực tiếp cách cấu hình này chặn một `syscall` mà profile mặc định của Docker vẫn cho phép.
 
 ---
 
-## F. Bàn giao cho người viết report/slide (workstream 5)
+## F. Bàn giao cho bạn phụ trách tổng hợp báo cáo và slide (workstream 5)
 
-Khi hoàn tất phần việc của mình, bạn hãy đóng gói gọn gàng 4 mảnh ghép sau gửi sang cho đồng đội phụ trách tổng hợp báo cáo và slide ở Workstream 5 nhé:
+Khi hoàn tất phần việc của mình, bạn hãy tập hợp 4 nội dung sau rồi gửi cho bạn phụ trách tổng hợp báo cáo và slide ở Workstream 5 nhé:
 
-- **2–3 câu chốt ngắn gọn, súc tích** trả lời trực diện cho câu hỏi sân khấu ở đầu tài liệu.
-- **Bảng thống kê độ phủ 6C** đi kèm đoạn kể chuyện phát hiện điểm mù `debugfs` rồi viết luật khâu vá ("né → vá" — đây chắc chắn sẽ là một slide cực kỳ nổi bật của cả nhóm).
-- **Bảng đối chiếu `before/after`** trên cùng chuỗi đòn đánh, ghi rõ kết quả kèm **lý do kỹ thuật** chặn đứng ở từng bước.
-- **Một dòng tóm tắt điểm số `docker-bench`** (so sánh trước và sau khi lên `hardened`) kèm lời lưu ý rõ ràng rằng bảng điểm này đóng vai trò *bổ sung* chứ không thay thế bằng chứng bắn lại exploit thực tế — và đừng quên gửi kèm kết quả **Thử thách 1** nếu bạn đã chinh phục thành công!
+- **2–3 câu trả lời ngắn gọn, rõ ý** cho câu hỏi thuyết trình ở đầu tài liệu.
+- **Bảng thống kê độ phủ 6C** đi kèm phần giải thích cách nhóm phát hiện điểm mù liên quan đến `debugfs` rồi viết luật bổ sung (quá trình "tìm điểm mù → bổ sung luật" là một ví dụ đáng đưa lên slide).
+- **Bảng đối chiếu `before/after`** cho cùng một chuỗi tấn công, ghi rõ kết quả ở từng bước và **lý do kỹ thuật** khiến bước đó bị chặn.
+- **Một dòng tóm tắt điểm số `docker-bench`** (so sánh trước và sau khi chuyển sang `hardened`) kèm lời lưu ý rõ ràng rằng bảng điểm này đóng vai trò *bổ sung* chứ không thay thế kết quả chạy lại chuỗi khai thác thực tế — và đừng quên gửi kèm kết quả **Thử thách 1** nếu bạn đã hoàn thành nhé!
